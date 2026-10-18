@@ -1,4 +1,4 @@
-﻿import NextAuth from 'next-auth';
+import NextAuth from 'next-auth';
 import { authConfig } from '@/lib/auth.config';
 import { NextResponse } from 'next/server';
 
@@ -8,23 +8,69 @@ export default auth((req) => {
   const { pathname } = req.nextUrl;
   const isLoggedIn = !!req.auth;
 
-  if (pathname.startsWith('/api')) {
+  // Defensive fast-path bypass: Never intercept Next.js static chunks, API routes, or direct files
+  if (
+    pathname.startsWith('/_next') ||
+    pathname.startsWith('/api') ||
+    pathname.includes('.')
+  ) {
     return NextResponse.next();
   }
 
   const publicRoutes = ['/login'];
   const isPublic = publicRoutes.some((route) => pathname.startsWith(route));
 
+  // 1. Unauthenticated users -> Redirect to /login
   if (!isPublic && !isLoggedIn) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
 
-  if (pathname === '/login' && isLoggedIn) {
-    return NextResponse.redirect(new URL('/dashboard', req.url));
+  // 2. Check for active elevated admin session (dhanai_admin_session)
+  const adminCookie = req.cookies.get('dhanai_admin_session')?.value;
+  let hasActiveAdminSession = false;
+
+  if (adminCookie) {
+    try {
+      const parts = adminCookie.split('.');
+      if (parts.length === 2) {
+        let base64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+        while (base64.length % 4) {
+          base64 += '=';
+        }
+        const jsonStr = atob(base64);
+        const payload = JSON.parse(jsonStr);
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        if (payload?.exp && payload.exp > nowSeconds && payload?.role === 'ADMIN_ELEVATED') {
+          hasActiveAdminSession = true;
+        }
+      }
+    } catch {
+      hasActiveAdminSession = false;
+    }
   }
 
+  // 3. Authenticated users trying to access /login
+  if (isLoggedIn && pathname === '/login') {
+    return NextResponse.redirect(
+      new URL(hasActiveAdminSession ? '/admin/dashboard' : '/dashboard', req.url)
+    );
+  }
+
+  // 4. Root path handling
   if (pathname === '/') {
-    return NextResponse.redirect(new URL(isLoggedIn ? '/dashboard' : '/login', req.url));
+    if (!isLoggedIn) {
+      return NextResponse.redirect(new URL('/login', req.url));
+    }
+    return NextResponse.redirect(
+      new URL(hasActiveAdminSession ? '/admin/dashboard' : '/dashboard', req.url)
+    );
+  }
+
+  // 5. Strict Admin Session Isolation:
+  // Elevated admin sessions are strictly confined to /admin/* routes.
+  // Direct opening of consumer user panel routes without logging out/closing the admin session is blocked.
+  if (isLoggedIn && hasActiveAdminSession && !pathname.startsWith('/admin')) {
+    return NextResponse.redirect(new URL('/admin/dashboard', req.url));
   }
 
   return NextResponse.next();

@@ -1,6 +1,7 @@
 'use client';
 
 import { Newspaper, ExternalLink, TrendingUp, Sparkles, ShieldCheck } from 'lucide-react';
+import { getCurrentFinancialYear } from '@/lib/calculators';
 
 const newsItems = [
   {
@@ -27,6 +28,11 @@ const newsItems = [
 ];
 
 export function FinancialNewsTicker() {
+  const dynamicNewsItems = newsItems.map((item) => ({
+    ...item,
+    headline: item.headline.replace(/FY 2025-26/g, `FY ${getCurrentFinancialYear()}`),
+  }));
+
   return (
     <div className='glass-card p-4 border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20 rounded-2xl shadow-xs space-y-3'>
       <div className='flex items-center justify-between pb-2 border-b border-blue-100 dark:border-gray-800'>
@@ -45,7 +51,7 @@ export function FinancialNewsTicker() {
       </div>
 
       <div className='grid grid-cols-1 md:grid-cols-3 gap-3 text-xs'>
-        {newsItems.map((item) => (
+        {dynamicNewsItems.map((item) => (
           <div
             key={item.id}
             className='p-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/80 flex flex-col justify-between space-y-2'

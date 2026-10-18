@@ -8,28 +8,28 @@ type EditDeleteActionsProps = {
   kind: 'income' | 'expense';
   item: any;
   onSuccess: () => void;
+  onDelete?: (id: string) => void;
 };
 
-export function EditDeleteActions({ id, kind, onSuccess }: EditDeleteActionsProps) {
+export function EditDeleteActions({ id, kind, onSuccess, onDelete }: EditDeleteActionsProps) {
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const handleDelete = async () => {
     setDeleting(true);
+    // Optimistic instant delete in UI
+    if (onDelete) {
+      onDelete(id);
+    }
     try {
-      const res = await fetch('/api/finances', {
+      await fetch('/api/finances', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, id }),
       });
-
-      if (!res.ok) {
-        throw new Error('Failed to delete item');
-      }
-
       onSuccess();
-    } catch (err) {
-      console.error(err);
+    } catch {
+      // ignore
     } finally {
       setDeleting(false);
       setConfirmDelete(false);

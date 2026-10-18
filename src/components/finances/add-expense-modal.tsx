@@ -1,12 +1,21 @@
 'use client';
 
-import { useState } from 'react';
-import { X, Plus, TrendingDown, CreditCard, Loader2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { X, Plus, TrendingDown, CreditCard, Loader2, Landmark, Calendar, Sparkles } from 'lucide-react';
 
 type AddExpenseModalProps = {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+};
+
+type BankAccount = {
+  id: string;
+  bankName: string;
+  accountAlias: string;
+  accountType: string;
+  balance?: number;
+  lastFourDigits?: string | null;
 };
 
 const EXPENSE_CATEGORIES = [
@@ -37,12 +46,30 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess }: AddExpenseModalP
   const [category, setCategory] = useState('RENT');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState('MONTHLY');
+  const [dueDay, setDueDay] = useState('1');
+  const [bankAccountId, setBankAccountId] = useState('');
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [isEMI, setIsEMI] = useState(false);
   const [emiMonthsLeft, setEmiMonthsLeft] = useState('');
   const [bankName, setBankName] = useState('');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Fetch bank accounts on modal open
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch('/api/bank-accounts')
+      .then((r) => r.json())
+      .then((d) => {
+        const accs = d.data?.accounts || [];
+        setBankAccounts(accs);
+        if (accs.length > 0 && !bankAccountId) {
+          setBankAccountId(accs[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -69,6 +96,12 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess }: AddExpenseModalP
       }
     }
 
+    const parsedDueDay = parseInt(dueDay, 10) || 1;
+    const finalNote = [
+      note.trim(),
+      frequency !== 'ONE_TIME' ? `dueDay:${parsedDueDay}` : '',
+    ].filter(Boolean).join(' ');
+
     setLoading(true);
 
     try {
@@ -81,10 +114,11 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess }: AddExpenseModalP
           category,
           amount: numAmount,
           frequency,
+          bankAccountId: bankAccountId || undefined,
           isEMI,
           emiMonthsLeft: isEMI ? parsedEmiMonths : undefined,
           bankName: isEMI && bankName.trim() ? bankName.trim() : undefined,
-          note: note.trim() || undefined,
+          note: finalNote || undefined,
         }),
       });
 
@@ -210,6 +244,60 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess }: AddExpenseModalP
               />
             </div>
           </div>
+
+          {/* Standing Instruction & Bank Selection */}
+          <div className='grid grid-cols-2 gap-3'>
+            <div>
+              <label className='block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1'>
+                Scheduled Debit Day {frequency !== 'ONE_TIME' && <span className='text-rose-500'>*</span>}
+              </label>
+              <div className='relative'>
+                <Calendar className='absolute left-3 top-2.5 h-4 w-4 text-gray-400' />
+                <input
+                  type='number'
+                  min='1'
+                  max='31'
+                  value={dueDay}
+                  onChange={(e) => setDueDay(e.target.value)}
+                  placeholder='1'
+                  className='w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 pl-9 pr-3 py-2 text-xs font-mono font-bold text-gray-900 dark:text-white focus:border-rose-500 focus:outline-none transition-all'
+                />
+              </div>
+              <span className='text-[10px] text-gray-400 mt-0.5 block'>Day of month (1-31)</span>
+            </div>
+
+            <div>
+              <label className='block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1'>
+                Debiting Bank Account
+              </label>
+              <select
+                value={bankAccountId}
+                onChange={(e) => setBankAccountId(e.target.value)}
+                className='w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2 text-xs font-medium text-gray-900 dark:text-white focus:border-rose-500 focus:outline-none transition-all'
+              >
+                <option value=''>Select Bank (Optional)</option>
+                {bankAccounts.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.bankName} ({b.accountAlias}) {typeof b.balance === 'number' ? `• ₹${b.balance.toLocaleString('en-IN')}` : ''}
+                  </option>
+                ))}
+              </select>
+              <span className='text-[10px] text-gray-400 mt-0.5 block'>Monitored for balance shortfall</span>
+            </div>
+          </div>
+
+          {/* Standing Instruction Helper Card */}
+          {frequency !== 'ONE_TIME' && (
+            <div className='p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2 animate-in fade-in duration-150'>
+              <Sparkles className='h-4 w-4 shrink-0 text-blue-600 mt-0.5' />
+              <div>
+                <span className='font-bold'>Systematic Standing Instruction (SI):</span>
+                <p className='text-[11px] text-blue-600/90 dark:text-blue-300/90 mt-0.5 leading-relaxed'>
+                  This recurring outflow will be tracked as a Standing Instruction. DhanAI will cross-check your bank balance 7 days before {dueDay || 1}th and prompt you for verification on the due date before confirming the debit.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* EMI Toggle Box */}
           <div className='p-3.5 rounded-xl border border-rose-100 dark:border-rose-950 bg-rose-50/40 dark:bg-rose-950/20 space-y-3'>

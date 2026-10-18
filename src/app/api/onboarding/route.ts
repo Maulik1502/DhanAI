@@ -1,9 +1,9 @@
-﻿import { db } from '@/lib/db';
-import { fail, ok, readJson, requireUserId } from '@/lib/api/responses';
+import { db } from '@/lib/db';
+import { fail, ok, readJson, requireWritableUserId } from '@/lib/api/responses';
 import type { OnboardingData } from '@/types';
 
 export async function POST(request: Request) {
-  const auth = await requireUserId();
+  const auth = await requireWritableUserId();
   if ('error' in auth) return auth.error;
 
   try {

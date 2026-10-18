@@ -35,8 +35,19 @@ export function taxNewRegime(grossIncome: number) {
 
 function calcNewSlabs(income: number): number {
   let tax = 0;
-  const slabs: [number, number][] = [[1500000,0.30],[1200000,0.20],[900000,0.15],[600000,0.10],[300000,0.05]];
-  for (const [limit, rate] of slabs) { if (income > limit) { tax += (income - limit) * rate; income = limit; } }
+  const slabs: [number, number][] = [
+    [1500000, 0.30],
+    [1200000, 0.20],
+    [1000000, 0.15],
+    [700000,  0.10],
+    [300000,  0.05],
+  ];
+  for (const [limit, rate] of slabs) {
+    if (income > limit) {
+      tax += (income - limit) * rate;
+      income = limit;
+    }
+  }
   return tax;
 }
 
@@ -92,4 +103,80 @@ export function formatINR(amount: number): string {
   if (Math.abs(amount) >= 1000) return '₹' + Math.round(amount).toLocaleString('en-IN');
   return '₹' + amount.toLocaleString('en-IN');
 }
+
+export function getCurrentFinancialYear(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  if (now.getMonth() >= 3) {
+    const nextYearShort = String(year + 1).slice(-2);
+    return `${year}-${nextYearShort}`;
+  } else {
+    const prevYear = year - 1;
+    const currentYearShort = String(year).slice(-2);
+    return `${prevYear}-${currentYearShort}`;
+  }
+}
+
+/**
+ * Precision Insurance Protection Sizing based on real Income, Expenses, EMIs and Dependents
+ */
+export function recommendInsuranceCoverage(params: {
+  annualIncome: number;
+  annualExpenses: number;
+  totalOutstandingLoans?: number;
+  dependentsCount?: number;
+  hasSpouse?: boolean;
+  hasChildren?: boolean;
+  hasParentsDependent?: boolean;
+  cityTier?: 'TIER_1' | 'TIER_2' | 'TIER_3';
+}) {
+  const {
+    annualIncome,
+    annualExpenses,
+    totalOutstandingLoans = 0,
+    dependentsCount = 0,
+    hasParentsDependent = false,
+  } = params;
+
+  // 1. Term Life Insurance Sizing:
+  // Standard financial planning benchmark: Max(10x to 15x annual income) + outstanding debt - existing assets
+  // Minimum protection baseline: ₹1 Crore; upper tier: ₹2 Crore+
+  const baseIncomeMultiplier = dependentsCount > 2 ? 20 : dependentsCount > 0 ? 15 : 10;
+  const rawTerm = annualIncome * baseIncomeMultiplier + totalOutstandingLoans;
+  
+  // Round to standard policy slabs: 1 Cr, 1.5 Cr, 2 Cr, 2.5 Cr, 3 Cr...
+  let termCover = 10000000; // 1 Cr baseline
+  if (rawTerm > 25000000) termCover = 30000000; // 3 Cr
+  else if (rawTerm > 18000000) termCover = 20000000; // 2 Cr
+  else if (rawTerm > 12500000) termCover = 15000000; // 1.5 Cr
+  else termCover = 10000000; // 1 Cr
+
+  // 2. Health Insurance Sizing:
+  // Base medical protection: ₹10 Lakhs is current Indian metro benchmark for family floater
+  // For larger family / senior parents: ₹15 Lakhs or ₹25 Lakhs
+  let healthCover = 1000000; // ₹10 Lakhs standard
+  if (hasParentsDependent || dependentsCount >= 3) {
+    healthCover = 2500000; // ₹25 Lakhs comprehensive family + parents
+  } else if (dependentsCount >= 1) {
+    healthCover = 1500000; // ₹15 Lakhs family floater
+  }
+
+  // Estimated indicative annual premiums (healthy age 25-35 non-smoker)
+  const estimatedTermPremium = Math.round((termCover / 10000000) * 12500);
+  const estimatedHealthPremium = Math.round((healthCover / 1000000) * 1600);
+
+  return {
+    termCover,
+    healthCover,
+    estimatedTermPremium,
+    estimatedHealthPremium,
+    termMultiplierText: `${baseIncomeMultiplier}x Annual Income + Debt Cover`,
+    healthRationaleText: healthCover >= 2500000
+      ? 'Comprehensive ₹25L cover with Super Top-up / Parents protection'
+      : healthCover >= 1500000
+      ? 'Family Floater ₹15L medical protection for hospitalisation'
+      : 'Baseline ₹10L individual / couple health insurance shield',
+  };
+}
+
 

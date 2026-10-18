@@ -10,20 +10,33 @@ datasource db {
 }
 
 model User {
-  id         String    @id @default(cuid())
-  email      String    @unique
-  name       String?
-  avatar     String?
-  googleId   String?   @unique
-  riskLevel  RiskLevel @default(MODERATE)
-  taxRegime  TaxRegime @default(NEW)
-  occupation  String?
-  dateOfBirth DateTime?
-  age         Int?
-  dependents  Int       @default(0)
-  onboarded  Boolean   @default(false)
-  plan       UserPlan  @default(FREE)
-  role       UserRole  @default(USER)
+  id               String    @id @default(cuid())
+  email            String    @unique
+  name             String?
+  avatar           String?
+  googleId         String?   @unique
+  riskLevel        RiskLevel @default(MODERATE)
+  taxRegime        TaxRegime @default(NEW)
+  occupation       String?
+  dateOfBirth      DateTime?
+  age              Int?
+  dependents       Int       @default(0)
+  dependentDetails String?
+  earningMembers   Int       @default(1)
+  cityType         String    @default("NON_METRO")
+  hasActiveLoans   Boolean   @default(false)
+  primaryGoal      String    @default("RETIREMENT")
+  gender           String?
+  spouseDependent  Boolean   @default(false)
+  parentsDependent Boolean   @default(false)
+  childrenCount    Int       @default(0)
+  siblingCount     Int       @default(0)
+  monthlyIncomeRange String?
+  maritalStatus      String?
+  onboarded        Boolean   @default(false)
+  plan             UserPlan  @default(FREE)
+  role             UserRole  @default(USER)
+  isAdminPanelUser Boolean   @default(false)
 
   accounts      Account[]
   sessions      Session[]
@@ -37,6 +50,13 @@ model User {
   emergencyFund EmergencyFund?
   corpus        Corpus?
   taxProfile    TaxProfile?
+  bankAccounts  BankAccount[]
+  adminAccess   AdminPanelAccess?
+  creditBalance      UserCredit?
+  creditTransactions CreditTransaction[]
+  creditOverride     UserCreditOverride?
+  creditGroupMembers CreditGroupMember[]
+  monetizationActivities MonetizationActivityLog[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -85,20 +105,27 @@ model VerificationToken {
 }
 
 model Income {
-  id        String     @id @default(cuid())
-  userId    String
-  type      IncomeType
-  name      String
-  amount    Float
-  frequency Frequency  @default(MONTHLY)
-  isActive  Boolean    @default(true)
-  note      String?
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String     @id @default(cuid())
+  userId        String
+  type          IncomeType
+  name          String
+  amount        Float
+  frequency     Frequency  @default(MONTHLY)
+  tdsDeducted   Float      @default(0.0)
+  tdsSection    String?
+  creditDay     Int?
+  creditMode    String     @default("BANK")   // BANK | CASH
+  bankAccountId String?
+  isActive      Boolean    @default(true)
+  note          String?
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+  @@index([bankAccountId])
   @@map("incomes")
 }
 
@@ -114,16 +141,40 @@ model Expense {
   emiStartDate  DateTime?
   loanType      String?
   bankName      String?
+  bankAccountId String?
   isActive      Boolean         @default(true)
   note          String?
   user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bankAccount   BankAccount?    @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([userId, isEMI])
+  @@index([bankAccountId])
   @@map("expenses")
+}
+
+model BankAccount {
+  id             String   @id @default(cuid())
+  userId         String
+  bankName       String
+  accountType    String   @default("SAVINGS")
+  accountAlias   String
+  lastFourDigits String?
+  openingBalance Float    @default(0)
+  isActive       Boolean  @default(true)
+  note           String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomes        Income[]
+  expenses       Expense[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("bank_accounts")
 }
 
 model Goal {
@@ -325,6 +376,83 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+model AdminMfaRecord {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  email       String
+  totpSecret  String
+  isSetupDone Boolean   @default(false)
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("admin_mfa_records")
+}
+
+model AdminOtpChallenge {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  email     String
+  otpHash   String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("admin_otp_challenges")
+}
+
+model AdminPanelAccess {
+  id             String            @id @default(cuid())
+  userId         String            @unique
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy      String
+  grantedByEmail String
+  isActive       Boolean           @default(true)
+  notes          String?
+  permissions    AdminPermission[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([userId])
+  @@map("admin_panel_access")
+}
+
+model AdminPermission {
+  id       String           @id @default(cuid())
+  accessId String
+  access   AdminPanelAccess @relation(fields: [accessId], references: [id], onDelete: Cascade)
+  module   AdminModule
+  action   AdminAction
+
+  @@unique([accessId, module, action])
+  @@index([accessId])
+  @@map("admin_permissions")
+}
+
+enum AdminModule {
+  DASHBOARD
+  ANALYTICS
+  USERS
+  AUDIT
+  EMERGENCY
+  INSURANCE
+  ACCESS_MGMT
+  CREDIT_SYSTEM
+  MONETIZATION
+}
+
+enum AdminAction {
+  VIEW
+  ADD
+  EDIT
+  DELETE
+  UPLOAD_SINGLE
+  UPLOAD_CSV
+  APPROVE
+}
+
 enum UserRole {
   USER
   ADMIN
@@ -444,5 +572,287 @@ enum AlertType {
   INSURANCE_SUGGESTED
   CORPUS_MILESTONE
   EMI_COMPLETED
+  CREDIT_MONTHLY_TOPUP
 }
 
+
+
+enum DealRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model InsuranceDealRequest {
+  id                   String            @id @default(cuid())
+  dealRefId            String?
+  category             String
+  provider             String
+  planName             String
+  coverAmount          Float
+  annualPremium        Float
+  originalPremium      Float?
+  discountText         String?
+  discountPercent      Float?
+  claimSettlementRatio Float
+  solvencyRatio        Float
+  features             String            @db.Text
+  bestFor              String
+  rating               Float
+  networkHospitals     Int?
+  sourceUrl            String?
+  affiliateCommission  String?
+  priorityOrder        Int?
+  isSponsored          Boolean           @default(false)
+  status               DealRequestStatus @default(PENDING)
+  uploadedBy           String
+  uploadedByEmail      String
+  csvBatchId           String?
+  rejectionReason      String?
+  reviewedBy           String?
+  reviewedAt           DateTime?
+  notes                String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@index([status])
+  @@index([uploadedBy])
+  @@index([csvBatchId])
+  @@map("insurance_deal_requests")
+}
+
+model InsuranceDeal {
+  id                   String   @id @default(cuid())
+  category             String
+  provider             String
+  planName             String
+  coverAmount          Float
+  annualPremium        Float
+  originalPremium      Float?
+  discountText         String?
+  discountPercent      Float?
+  claimSettlementRatio Float
+  solvencyRatio        Float
+  features             String   @db.Text
+  bestFor              String
+  rating               Float
+  networkHospitals     Int?
+  sourceUrl            String?
+  affiliateCommission  String?
+  priorityOrder        Int      @default(101)
+  isSponsored          Boolean  @default(false)
+  isActive             Boolean  @default(true)
+  autoUpdateAllowed    Boolean  @default(false)
+  approvedBy           String
+  approvedByEmail      String
+  approvedAt           DateTime @default(now())
+  sourceRequestId      String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([category])
+  @@index([isActive])
+  @@index([priorityOrder])
+  @@map("insurance_deals")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CREDIT SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum CreditTxnType {
+  SIGNUP_BONUS
+  MONTHLY_TOPUP
+  AI_USAGE
+  BONUS_GRANT
+  ADMIN_ADJUSTMENT
+}
+
+enum BonusTargetType {
+  USER
+  GROUP
+}
+
+model UserCredit {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  balance          Int       @default(0)
+  lifetimeEarned   Int       @default(0)
+  lifetimeUsed     Int       @default(0)
+  lastMonthlyTopUp DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_credits")
+}
+
+model CreditTransaction {
+  id           String        @id @default(cuid())
+  userId       String
+  type         CreditTxnType
+  amount       Int
+  balanceAfter Int
+  description  String
+  useCaseKey   String?
+  grantedBy    String?
+  groupId      String?
+  refId        String?
+  createdAt    DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, type])
+  @@index([createdAt])
+  @@map("credit_transactions")
+}
+
+model CreditConfig {
+  id           String   @id @default(cuid())
+  plan         UserPlan @unique
+  signupBonus  Int      @default(5)
+  monthlyTopup Int      @default(3)
+  maxBalance   Int      @default(10)
+  isActive     Boolean  @default(true)
+  updatedBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("credit_config")
+}
+
+model CreditUseCase {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  creditCost  Int      @default(1)
+  description String?
+  isActive    Boolean  @default(true)
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("credit_use_cases")
+}
+
+model UserCreditOverride {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  maxBalance Int?
+  notes      String?
+  grantedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_credit_overrides")
+}
+
+model CreditGroup {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members CreditGroupMember[]
+  grants  CreditBonusGrant[]
+
+  @@map("credit_groups")
+}
+
+model CreditGroupMember {
+  id      String   @id @default(cuid())
+  groupId String
+  userId  String
+  addedBy String?
+  addedAt DateTime @default(now())
+
+  group CreditGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+  @@index([userId])
+  @@map("credit_group_members")
+}
+
+model CreditBonusGrant {
+  id             String          @id @default(cuid())
+  targetType     BonusTargetType
+  targetUserId   String?
+  targetGroupId  String?
+  amount         Int
+  reason         String
+  grantedBy      String
+  grantedByEmail String
+  appliedAt      DateTime?
+  createdAt      DateTime        @default(now())
+
+  group CreditGroup? @relation(fields: [targetGroupId], references: [id], onDelete: SetNull)
+
+  @@index([targetUserId])
+  @@index([targetGroupId])
+  @@map("credit_bonus_grants")
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PARTNER MONETIZATION & FEATURE FLAGS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model MonetizationModuleConfig {
+  id                String   @id @default(cuid())
+  key               String   @unique
+  label             String
+  category          String
+  description       String   @db.Text
+  isEnabled         Boolean  @default(false)
+  minUserThreshold  Int      @default(0)
+  rolloutPercentage Int      @default(0)
+  partnerName       String?
+  partnerUrl        String?
+  payoutInfo        String?
+  badgeText         String?
+  bannerHeadline    String?
+  bannerSubtext     String?
+  updatedBy         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  activities        MonetizationActivityLog[]
+
+  @@map("monetization_module_configs")
+}
+
+model MonetizationActivityLog {
+  id                   String   @id @default(cuid())
+  userId               String
+  userEmail            String?
+  userName             String?
+  moduleKey            String
+  partnerName          String
+  productName          String
+  productId            String?
+  targetUrl            String   @db.Text
+  estimatedPayout      String?
+  userFinancialContext String?  @db.Text
+  ipAddress            String?
+  userAgent            String?
+  createdAt            DateTime @default(now())
+
+  user                 User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  config               MonetizationModuleConfig? @relation(fields: [moduleKey], references: [key], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([moduleKey])
+  @@index([createdAt])
+  @@index([moduleKey, createdAt])
+  @@map("monetization_activity_logs")
+}

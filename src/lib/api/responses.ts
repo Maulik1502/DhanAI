@@ -1,17 +1,36 @@
-﻿import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { ZodError, type ZodSchema } from 'zod';
 import { requireAuth } from '@/lib/auth';
+import { isDemoUser } from '@/lib/demo-data';
 
 type AuthResult = { userId: string; user: { id?: string | null; plan?: 'FREE' | 'PRO' | 'ELITE' | null } } | { error: NextResponse };
 
-export async function requireUserId(): Promise<AuthResult> {
+export async function requireUserId(options?: { requireWritable?: boolean }): Promise<AuthResult> {
   try {
     const user = await requireAuth();
     if (!user.id) return { error: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
+
+    if (options?.requireWritable && isDemoUser(user.id)) {
+      return {
+        error: NextResponse.json(
+          {
+            success: false,
+            error: 'Demo Mode is Read-Only. Adding, editing, or deleting entries is disabled in the preview account to preserve sample data.',
+            isDemo: true,
+          },
+          { status: 403 }
+        ),
+      };
+    }
+
     return { userId: user.id, user };
   } catch {
     return { error: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
   }
+}
+
+export async function requireWritableUserId(): Promise<AuthResult> {
+  return requireUserId({ requireWritable: true });
 }
 
 export function ok<T>(data: T, message?: string, status = 200) {

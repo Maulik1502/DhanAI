@@ -295,8 +295,29 @@ export async function queryMultiAI(options: AIRequestOptions): Promise<{ respons
     }
   }
 
-  // Guaranteed Zero-Cost Local Rule-based Fallback
-  const fallbackAdvice = `[DhanAI Autonomous Guidance]: Always maintain 6-month liquid reserves first. Prioritize high-interest EMI debt reduction, maximize 80C/80D tax deductions, and allocate monthly surplus into goal-linked mutual fund SIPs.`;
+  // Guaranteed Zero-Cost Local Rule-based Fallback (Intelligent context extraction)
+  const extractMatch = (pattern: RegExp, str: string) => {
+    const m = str.match(pattern);
+    return m ? m[1].trim() : null;
+  };
+
+  const activeRegime = extractMatch(/Active Selected Tax Regime:\s*(NEW|OLD)/i, prompt) || 'NEW';
+  const gross = extractMatch(/Annual Gross:\s*(₹[\d,.]+\s*(?:Cr|L)?)/i, prompt) || 'your annual income';
+  const optimal = extractMatch(/AI Optimal Regime:\s*(NEW|OLD)/i, prompt) || 'NEW';
+  const savings = extractMatch(/Savings:\s*(₹[\d,.]+\s*(?:Cr|L)?)/i, prompt);
+  const refundOrDue = extractMatch(/Net Balance under [A-Z]+:\s*([^.\n]+)/i, prompt);
+
+  let fallbackAdvice: string;
+  if (prompt.toLowerCase().includes('tax') || prompt.toLowerCase().includes('regime') || prompt.toLowerCase().includes('tds')) {
+    fallbackAdvice = `[DhanAI Autonomous Tax Advisory]:
+• Active Selection: You are currently on the ${activeRegime} Tax Regime with an annual gross income of ${gross}.
+• Optimal Regime: The AI engine calculates that the ${optimal} Tax Regime is optimal${savings ? ` (saving ${savings})` : ''}. ${activeRegime === optimal ? 'Your current choice is optimal!' : `Consider switching to ${optimal} Regime to reduce liability.`}
+• TDS & Balance: ${refundOrDue || 'Track your Form 26AS TDS credits against final tax liability'}.
+• Actionable Step: ${optimal === 'NEW' ? 'Under New Regime (Sec 115BAC), you get ₹75,000 standard deduction and 87A rebate without needing lock-in investments (ELSS/PPF).' : 'Under Old Regime, make sure 80C (₹1.5L), 80D (Health), and NPS are fully claimed in Form 12BB.'}`;
+  } else {
+    fallbackAdvice = `[DhanAI Autonomous Guidance]: Always maintain a 6-month liquid buffer first. Prioritize high-interest debt reduction, ensure optimal tax regime selection under Budget 2024 slabs, and allocate monthly surplus into goal-linked mutual fund SIPs.`;
+  }
+
   responseCache.set(cacheKey, { response: fallbackAdvice, timestamp: Date.now() });
   return { response: fallbackAdvice, providerUsed: 'Local Offline Engine (Zero Cost)', cached: false };
 }

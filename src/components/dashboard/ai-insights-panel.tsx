@@ -1,5 +1,5 @@
 import { Sparkles, AlertTriangle, ShieldCheck, Target, TrendingUp, CheckCircle2 } from 'lucide-react';
-import { formatINR, toMonthly } from '@/lib/calculators';
+import { formatINR, toMonthly, getCurrentFinancialYear } from '@/lib/calculators';
 
 type AIInsightsPanelProps = {
   user: any;
@@ -73,8 +73,8 @@ export function AIInsightsPanel({ user, incomes, expenses, emergencyFund, taxPro
   const recommendedRegime = taxProfile?.regime || 'NEW';
   insights.push({
     priority: 'INFO',
-    title: `Optimal Tax Strategy: FY 2025-26 ${recommendedRegime} Regime`,
-    description: `Under current tax rules, the ${recommendedRegime} regime maximizes take-home pay. Ensure 80C (£1.5L) limit is utilized if using Old Regime.`,
+    title: `Optimal Tax Strategy: FY ${getCurrentFinancialYear()} ${recommendedRegime} Regime`,
+    description: `Under current tax rules, the ${recommendedRegime} regime maximizes take-home pay. Ensure 80C (₹1.5L) limit is utilized if using Old Regime.`,
     icon: Target,
     color: 'indigo',
   });

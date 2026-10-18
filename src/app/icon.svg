@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="dhan-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#dhan-grad)"/>
+  <path d="M32 12C32 23.0457 23.0457 32 12 32C23.0457 32 32 40.9543 32 52C32 40.9543 40.9543 32 52 32C40.9543 32 32 23.0457 32 12Z" fill="#FFFFFF"/>
+</svg>

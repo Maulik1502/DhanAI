@@ -1,7 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import { Send, Bot, User, Sparkles, ShieldCheck, RefreshCw, Zap } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Send, Bot, User, Sparkles, ShieldCheck, RefreshCw, Zap, Coins, Lock, AlertCircle } from 'lucide-react';
+import { getCurrentFinancialYear } from '@/lib/calculators';
+import { useSearchParams } from 'next/navigation';
+import { useCredits } from '@/hooks/useCredits';
+import { CreditExhaustedModal } from '@/components/shared/credit-exhausted-modal';
 
 type Message = {
   id: string;
@@ -11,13 +15,18 @@ type Message = {
 };
 
 const defaultPrompts = [
-  'How much tax can I save under FY 2025-26 New vs Old regime?',
+  `How much tax can I save under FY ${getCurrentFinancialYear()} New vs Old regime?`,
   'Where should I invest my ₹50,000 annual bonus?',
   'Should I prepay my 8.5% Home Loan EMI or invest in Nifty SIP?',
   'How to build a ₹3 Crore retirement corpus with ₹25k monthly SIP?',
 ];
 
 export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Message[] }) {
+  const searchParams = useSearchParams();
+  const initialPrompt = searchParams.get('prompt') || '';
+  const { credits, deductOptimistic, refreshCredits } = useCredits();
+  const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
+
   const [messages, setMessages] = useState<Message[]>(
     initialMessages.length > 0
       ? initialMessages
@@ -31,12 +40,25 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
           },
         ]
   );
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialPrompt);
   const [loading, setLoading] = useState(false);
+
+  const isExhausted = credits !== null && credits.balance === 0;
+
+  useEffect(() => {
+    if (initialPrompt && messages.length <= 1) {
+      sendMessage(initialPrompt);
+    }
+  }, [initialPrompt]);
 
   const sendMessage = async (textToSend?: string) => {
     const query = textToSend || input;
     if (!query.trim() || loading) return;
+
+    if (isExhausted) {
+      setIsCreditModalOpen(true);
+      return;
+    }
 
     const userMsg: Message = {
       id: Date.now().toString(),
@@ -57,10 +79,33 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
       });
       const data = await res.json();
 
+      // Explicitly intercept HTTP 402 Payment Required (Credits Exhausted)
+      if (res.status === 402 || data.code === 'CREDITS_EXHAUSTED') {
+        refreshCredits();
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: 'assistant',
+            content: `🪙 **AI Credits Exhausted**\n\nYou have used all available AI credits (0 remaining). Your monthly allowance will automatically stack on **${credits?.nextTopUpDate || 'the 1st of next month'}**.\n\n*Tip: You can view full quotas or upgrade your tier from your Profile settings.*`,
+            timestamp: new Date(),
+          },
+        ]);
+        setIsCreditModalOpen(true);
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to generate response');
+      }
+
+      // Optimistically deduct 1 credit so badges update instantly
+      deductOptimistic(1);
+
       const aiContent =
         data.response ||
         data.content ||
-        'Based on your monthly surplus, prioritize completing your 6-month Emergency Fund baseline before scaling high-beta equity SIPs. Under FY 2025-26 rules, ensure 80C limits are met if choosing Old Regime.';
+        `Based on your monthly surplus, prioritize completing your 6-month Emergency Fund baseline before scaling high-beta equity SIPs. Under FY ${getCurrentFinancialYear()} rules, ensure 80C limits are met if choosing Old Regime.`;
 
       setMessages((prev) => [
         ...prev,
@@ -78,7 +123,7 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
           id: (Date.now() + 1).toString(),
           role: 'assistant',
           content:
-            'Here is my recommendation based on your financial snapshot: Always maintain a 6-month liquid buffer first. For FY 2025-26, the New Tax Regime is optimal unless your total deductions exceed ₹3.75 Lakhs.',
+            `Here is my recommendation based on your financial snapshot: Always maintain a 6-month liquid buffer first. For FY ${getCurrentFinancialYear()}, the New Tax Regime is optimal unless your total deductions exceed ₹3.75 Lakhs.`,
           timestamp: new Date(),
         },
       ]);
@@ -97,7 +142,7 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
           </div>
           <div>
             <div className='flex items-center gap-2'>
-              <h2 className='font-bold text-gray-900 dark:text-white text-sm'>DhanAI Financial Advisor</h2>
+              <h2 className='font-bold text-gray-900 dark:text-white text-sm'>DhanAI Financial Copilot</h2>
               <span className='rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold px-2 py-0.5'>
                 ONLINE
               </span>
@@ -106,9 +151,27 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
           </div>
         </div>
 
-        <div className='flex items-center gap-2 text-xs text-gray-400'>
-          <ShieldCheck className='h-4 w-4 text-emerald-500' />
-          <span className='hidden sm:inline text-[11px]'>SEBI Educational Disclaimer</span>
+        <div className='flex items-center gap-3 text-xs'>
+          {credits && (
+            <button
+              type='button'
+              onClick={() => setIsCreditModalOpen(true)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
+                isExhausted
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'
+                  : 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800/40 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40'
+              }`}
+              title='Click to view credit allowance details'
+            >
+              <Coins className={`h-3.5 w-3.5 ${isExhausted ? 'text-rose-500' : 'text-purple-500'}`} />
+              <span>{credits.balance} {credits.balance === 1 ? 'Credit' : 'Credits'}</span>
+            </button>
+          )}
+
+          <div className='flex items-center gap-1.5 text-gray-400'>
+            <ShieldCheck className='h-4 w-4 text-emerald-500' />
+            <span className='hidden sm:inline text-[11px]'>SEBI Educational Disclaimer</span>
+          </div>
         </div>
       </div>
 
@@ -121,8 +184,8 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
           <button
             key={i}
             onClick={() => sendMessage(promptText)}
-            disabled={loading}
-            className='shrink-0 rounded-full border border-blue-200/60 bg-white px-3 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-50 hover:border-blue-300 dark:border-blue-900/50 dark:bg-gray-800 dark:text-blue-300 dark:hover:bg-gray-700 transition-all'
+            disabled={loading || isExhausted}
+            className='shrink-0 rounded-full border border-blue-200/60 bg-white px-3 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-50 hover:border-blue-300 dark:border-blue-900/50 dark:bg-gray-800 dark:text-blue-300 dark:hover:bg-gray-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed'
           >
             {promptText}
           </button>
@@ -172,7 +235,54 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
       </div>
 
       {/* Input Composer Box */}
-      <div className='p-3 sm:p-4 border-t border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md'>
+      <div className='p-3 sm:p-4 border-t border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md space-y-2'>
+        {/* Credit Cost & Balance Status Strip */}
+        <div className='flex items-center justify-between text-[11px] px-1 text-gray-500 dark:text-gray-400'>
+          <span className='flex items-center gap-1 font-medium'>
+            <Coins className='h-3 w-3 text-purple-500' />
+            <span>Cost: 1 Credit per response</span>
+          </span>
+          {credits && (
+            <button
+              type='button'
+              onClick={() => setIsCreditModalOpen(true)}
+              className={`font-bold hover:underline flex items-center gap-1 ${
+                isExhausted
+                  ? 'text-rose-500'
+                  : 'text-purple-600 dark:text-purple-400'
+              }`}
+            >
+              {isExhausted ? (
+                <>
+                  <Lock className='h-3 w-3' />
+                  <span>0 Credits Left • Refreshes {credits.nextTopUpDate}</span>
+                </>
+              ) : (
+                <span>{credits.balance} {credits.balance === 1 ? 'Credit' : 'Credits'} Remaining</span>
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* Out-of-Credits Banner Warning */}
+        {isExhausted && (
+          <div className='p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2'>
+            <div className='flex items-center gap-2 min-w-0'>
+              <AlertCircle className='h-4 w-4 shrink-0 text-rose-500' />
+              <span className='truncate text-[11px]'>
+                AI credits exhausted. Refills automatically on <strong>{credits?.nextTopUpDate || '1st of month'}</strong>.
+              </span>
+            </div>
+            <button
+              type='button'
+              onClick={() => setIsCreditModalOpen(true)}
+              className='shrink-0 text-[11px] font-bold text-rose-600 hover:text-rose-700 underline'
+            >
+              Details
+            </button>
+          </div>
+        )}
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -183,19 +293,34 @@ export function InteractiveChat({ initialMessages = [] }: { initialMessages?: Me
           <input
             type='text'
             value={input}
+            disabled={isExhausted || loading}
             onChange={(e) => setInput(e.target.value)}
-            placeholder='Ask about investments, tax, SIP calculation, home loan prepay...'
-            className='flex-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 px-4 py-3 text-xs sm:text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:focus:bg-gray-800 transition-all'
+            placeholder={
+              isExhausted
+                ? 'AI credits exhausted. Allowance refreshes on 1st of month...'
+                : 'Ask about investments, tax, SIP calculation, home loan prepay...'
+            }
+            className='flex-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 px-4 py-3 text-xs sm:text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:focus:bg-gray-800 transition-all disabled:opacity-60 disabled:cursor-not-allowed'
           />
           <button
             type='submit'
-            disabled={!input.trim() || loading}
-            className='inline-flex h-11 w-11 items-center justify-center rounded-xl bg-dhan-gradient text-white shadow-md shadow-blue-500/20 hover:opacity-95 disabled:opacity-40 transition-all shrink-0'
+            disabled={isExhausted || !input.trim() || loading}
+            className='inline-flex h-11 w-11 items-center justify-center rounded-xl bg-dhan-gradient text-white shadow-md shadow-blue-500/20 hover:opacity-95 disabled:opacity-40 transition-all shrink-0 disabled:cursor-not-allowed'
+            title={isExhausted ? 'Credits exhausted' : 'Send message'}
           >
-            <Send className='h-4 w-4' />
+            {isExhausted ? <Lock className='h-4 w-4' /> : <Send className='h-4 w-4' />}
           </button>
         </form>
       </div>
+
+      {/* Credit Exhausted Modal Dialog */}
+      <CreditExhaustedModal
+        isOpen={isCreditModalOpen}
+        onClose={() => setIsCreditModalOpen(false)}
+        balance={credits?.balance ?? 0}
+        nextTopUpDate={credits?.nextTopUpDate}
+        plan={credits?.plan}
+      />
     </div>
   );
 }

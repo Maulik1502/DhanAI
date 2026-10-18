@@ -1,6 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import { redirect } from 'next/navigation';
-import { FullWealthManager } from '@/components/wealth/full-wealth-manager';
+import { WealthTabsView } from '@/components/wealth/wealth-tabs-view';
 
 export default async function WealthPage() {
   const user = await getCurrentUser();
@@ -8,7 +8,7 @@ export default async function WealthPage() {
 
   return (
     <div className='space-y-6 pb-8'>
-      <FullWealthManager />
+      <WealthTabsView />
     </div>
   );
 }

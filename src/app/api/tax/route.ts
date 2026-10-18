@@ -1,21 +1,21 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import type { TaxRegime } from '@prisma/client';
 import { db } from '@/lib/db';
-import { compareTaxRegimes } from '@/lib/calculators';
-import { fail, ok, requireUserId, validateJson } from '@/lib/api/responses';
+import { compareTaxRegimes, getCurrentFinancialYear } from '@/lib/calculators';
+import { fail, ok, requireUserId, requireWritableUserId, validateJson } from '@/lib/api/responses';
 
 const taxSchema = z.object({ regime: z.enum(['OLD', 'NEW']).optional(), grossIncome: z.number().nonnegative().optional(), deductions80C: z.number().nonnegative().optional(), deductions80D: z.number().nonnegative().optional(), npsAdditional: z.number().nonnegative().optional(), hraDeduction: z.number().nonnegative().optional(), homeLoanInterest: z.number().nonnegative().optional(), otherDeductions: z.number().nonnegative().optional() });
 
 export async function GET() {
   const auth = await requireUserId();
   if ('error' in auth) return auth.error;
-  const profile = await db.taxProfile.upsert({ where: { userId: auth.userId }, create: { userId: auth.userId, financialYear: '2025-26' }, update: {} });
+  const profile = await db.taxProfile.upsert({ where: { userId: auth.userId }, create: { userId: auth.userId, financialYear: getCurrentFinancialYear() }, update: {} });
   const comparison = compareTaxRegimes(profile.grossIncome, { section80C: profile.deductions80C, section80D: profile.deductions80D, npsAdditional: profile.npsAdditional, hra: profile.hraDeduction, homeLoanInterest: profile.homeLoanInterest });
   return ok({ profile, comparison });
 }
 
 export async function POST(request: Request) {
-  const auth = await requireUserId();
+  const auth = await requireWritableUserId();
   if ('error' in auth) return auth.error;
   try {
     const body = await validateJson(request, taxSchema);

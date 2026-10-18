@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Wallet,
   Building2,
@@ -9,9 +9,6 @@ import {
   TrendingUp,
   Plus,
   Trash2,
-  Sparkles,
-  ShieldCheck,
-  CheckCircle2,
 } from 'lucide-react';
 import { formatINR } from '@/lib/calculators';
 
@@ -24,22 +21,30 @@ type WealthAccount = {
   accountNo?: string;
 };
 
-const initialAccounts: WealthAccount[] = [
-  { id: 'acc-1', name: 'Physical Cash (Wallet / Home)', category: 'CASH', balance: 85000, institution: 'Cash in Pocket' },
-  { id: 'acc-2', name: 'HDFC Salary Savings A/c', category: 'SAVINGS', balance: 240000, institution: 'HDFC Bank', accountNo: '••• 4829' },
-  { id: 'acc-3', name: 'ICICI Emergency Savings A/c', category: 'SAVINGS', balance: 110000, institution: 'ICICI Bank', accountNo: '••• 1024' },
-  { id: 'acc-4', name: 'SBI High-Yield 7.1% Fixed Deposit', category: 'FD', balance: 350000, institution: 'State Bank of India' },
-  { id: 'acc-5', name: 'Equity & Mutual Fund Holdings', category: 'INVESTMENT', balance: 520000, institution: 'Zerodha / MF Central' },
-  { id: 'acc-6', name: 'HDFC Regalia Credit Card', category: 'CREDIT_CARD', balance: -18500, institution: 'HDFC Bank', accountNo: '••• 9912' },
-];
-
 export function FullWealthManager() {
-  const [accounts, setAccounts] = useState<WealthAccount[]>(initialAccounts);
+  const [accounts, setAccounts] = useState<WealthAccount[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<'CASH' | 'SAVINGS' | 'FD' | 'INVESTMENT' | 'CREDIT_CARD'>('SAVINGS');
   const [balance, setBalance] = useState('');
   const [institution, setInstitution] = useState('');
+
+  // Load from localStorage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('dhanai_wealth_custom_accounts');
+      if (saved) {
+        setAccounts(JSON.parse(saved));
+      }
+    } catch {}
+  }, []);
+
+  const saveAccounts = (newAccounts: WealthAccount[]) => {
+    setAccounts(newAccounts);
+    try {
+      localStorage.setItem('dhanai_wealth_custom_accounts', JSON.stringify(newAccounts));
+    } catch {}
+  };
 
   const handleAddAccount = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +59,7 @@ export function FullWealthManager() {
       institution: institution.trim() || undefined,
     };
 
-    setAccounts([...accounts, item]);
+    saveAccounts([...accounts, item]);
     setName('');
     setBalance('');
     setInstitution('');
@@ -62,7 +67,7 @@ export function FullWealthManager() {
   };
 
   const handleDelete = (id: string) => {
-    setAccounts(accounts.filter((a) => a.id !== id));
+    saveAccounts(accounts.filter((a) => a.id !== id));
   };
 
   const totalAssets = accounts.filter((a) => a.balance > 0).reduce((sum, a) => sum + a.balance, 0);
@@ -138,44 +143,48 @@ export function FullWealthManager() {
               className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs text-gray-900 dark:text-white'
               required
             />
+
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as any)}
-              className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-900 dark:text-white'
+              className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs text-gray-900 dark:text-white'
             >
-              <option value='CASH'>Physical Cash</option>
-              <option value='SAVINGS'>Savings Account</option>
-              <option value='FD'>Fixed Deposit (FD/RD)</option>
-              <option value='INVESTMENT'>Mutual Fund / Stocks</option>
-              <option value='CREDIT_CARD'>Credit Card Balance</option>
+              <option value='SAVINGS'>Bank Savings A/c</option>
+              <option value='CASH'>Physical Cash / Wallet</option>
+              <option value='FD'>Fixed Deposit</option>
+              <option value='INVESTMENT'>Trading / Demat Holdings</option>
+              <option value='CREDIT_CARD'>Credit Card (Debt)</option>
             </select>
+
             <input
               type='number'
               value={balance}
               onChange={(e) => setBalance(e.target.value)}
-              placeholder='Balance Amount (₹)'
-              className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs font-mono font-bold text-gray-900 dark:text-white'
+              placeholder='Balance / Amount (₹)'
+              className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs text-gray-900 dark:text-white'
               required
             />
+
             <input
               type='text'
               value={institution}
               onChange={(e) => setInstitution(e.target.value)}
-              placeholder='Bank / Institution (Optional)'
+              placeholder='Institution (e.g. HDFC, Zerodha, SBI)'
               className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-xs text-gray-900 dark:text-white'
             />
           </div>
-          <div className='flex justify-end gap-2'>
+
+          <div className='flex justify-end gap-2 pt-1'>
             <button
               type='button'
               onClick={() => setShowAddForm(false)}
-              className='px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-500'
+              className='px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
             >
               Cancel
             </button>
             <button
               type='submit'
-              className='px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xs hover:bg-emerald-500'
+              className='px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500 shadow-xs'
             >
               Add Money Source
             </button>
@@ -185,71 +194,79 @@ export function FullWealthManager() {
 
       {/* Account Cards List */}
       <div className='space-y-3'>
-        {accounts.map((acc) => (
-          <div
-            key={acc.id}
-            className='flex items-center justify-between p-4 rounded-xl border border-gray-100 dark:border-gray-800 bg-white/60 dark:bg-gray-800/40 hover:border-emerald-200 transition-all'
-          >
-            <div className='flex items-center gap-3'>
-              <div
-                className={`p-2.5 rounded-xl text-xs ${
-                  acc.category === 'CASH'
-                    ? 'bg-emerald-500/10 text-emerald-600'
-                    : acc.category === 'SAVINGS'
-                    ? 'bg-blue-500/10 text-blue-600'
-                    : acc.category === 'FD'
-                    ? 'bg-amber-500/10 text-amber-600'
-                    : acc.category === 'CREDIT_CARD'
-                    ? 'bg-rose-500/10 text-rose-600'
-                    : 'bg-purple-500/10 text-purple-600'
-                }`}
-              >
-                {acc.category === 'CASH' ? (
-                  <Wallet className='h-4 w-4' />
-                ) : acc.category === 'SAVINGS' ? (
-                  <Building2 className='h-4 w-4' />
-                ) : acc.category === 'FD' ? (
-                  <Landmark className='h-4 w-4' />
-                ) : acc.category === 'CREDIT_CARD' ? (
-                  <CreditCard className='h-4 w-4' />
-                ) : (
-                  <TrendingUp className='h-4 w-4' />
-                )}
-              </div>
-
-              <div>
-                <div className='flex items-center gap-2'>
-                  <h3 className='font-bold text-gray-900 dark:text-white text-sm'>{acc.name}</h3>
-                  <span className='rounded-md bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:text-gray-300 uppercase'>
-                    {acc.category.replace('_', ' ')}
-                  </span>
-                </div>
-                {acc.institution && (
-                  <p className='text-xs text-gray-500 dark:text-gray-400 mt-0.5'>
-                    {acc.institution} {acc.accountNo && `· ${acc.accountNo}`}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className='flex items-center gap-3'>
-              <span
-                className={`font-mono font-extrabold text-base ${
-                  acc.balance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
-                }`}
-              >
-                {formatINR(acc.balance)}
-              </span>
-              <button
-                onClick={() => handleDelete(acc.id)}
-                className='p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all'
-                title='Remove account'
-              >
-                <Trash2 className='h-3.5 w-3.5' />
-              </button>
-            </div>
+        {accounts.length === 0 ? (
+          <div className='py-12 text-center border border-dashed border-gray-200 dark:border-gray-800 rounded-2xl'>
+            <Landmark className='h-8 w-8 text-gray-300 dark:text-gray-600 mx-auto mb-2' />
+            <p className='text-sm font-semibold text-gray-500 dark:text-gray-400'>No external assets or wallets recorded</p>
+            <p className='text-xs text-gray-400 mt-1'>Click &quot;+ Add Account / Wallet&quot; above to track cash in wallet, credit cards, or other holdings.</p>
           </div>
-        ))}
+        ) : (
+          accounts.map((acc) => (
+            <div
+              key={acc.id}
+              className='flex items-center justify-between p-4 rounded-xl border border-gray-100 dark:border-gray-800 bg-white/60 dark:bg-gray-800/40 hover:border-emerald-200 transition-all'
+            >
+              <div className='flex items-center gap-3'>
+                <div
+                  className={`p-2.5 rounded-xl text-xs ${
+                    acc.category === 'CASH'
+                      ? 'bg-emerald-500/10 text-emerald-600'
+                      : acc.category === 'SAVINGS'
+                      ? 'bg-blue-500/10 text-blue-600'
+                      : acc.category === 'FD'
+                      ? 'bg-amber-500/10 text-amber-600'
+                      : acc.category === 'CREDIT_CARD'
+                      ? 'bg-rose-500/10 text-rose-600'
+                      : 'bg-purple-500/10 text-purple-600'
+                  }`}
+                >
+                  {acc.category === 'CASH' ? (
+                    <Wallet className='h-4 w-4' />
+                  ) : acc.category === 'SAVINGS' ? (
+                    <Building2 className='h-4 w-4' />
+                  ) : acc.category === 'FD' ? (
+                    <Landmark className='h-4 w-4' />
+                  ) : acc.category === 'CREDIT_CARD' ? (
+                    <CreditCard className='h-4 w-4' />
+                  ) : (
+                    <TrendingUp className='h-4 w-4' />
+                  )}
+                </div>
+
+                <div>
+                  <div className='flex items-center gap-2'>
+                    <h3 className='font-bold text-gray-900 dark:text-white text-sm'>{acc.name}</h3>
+                    <span className='rounded-md bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:text-gray-300 uppercase'>
+                      {acc.category.replace('_', ' ')}
+                    </span>
+                  </div>
+                  {acc.institution && (
+                    <p className='text-xs text-gray-500 dark:text-gray-400 mt-0.5'>
+                      {acc.institution} {acc.accountNo && `· ${acc.accountNo}`}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className='flex items-center gap-3'>
+                <span
+                  className={`font-mono font-extrabold text-base ${
+                    acc.balance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {formatINR(acc.balance)}
+                </span>
+                <button
+                  onClick={() => handleDelete(acc.id)}
+                  className='p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all'
+                  title='Remove account'
+                >
+                  <Trash2 className='h-4 w-4' />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

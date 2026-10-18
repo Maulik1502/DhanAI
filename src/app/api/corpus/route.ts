@@ -1,6 +1,6 @@
-﻿import { db } from '@/lib/db';
+import { db } from '@/lib/db';
 import { calcCorpusProjections, CORPUS_RETURNS } from '@/lib/calculators';
-import { fail, ok, readJson, requireUserId } from '@/lib/api/responses';
+import { fail, ok, readJson, requireUserId, requireWritableUserId } from '@/lib/api/responses';
 
 export async function GET() {
   const auth = await requireUserId();
@@ -21,7 +21,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const auth = await requireUserId();
+  const auth = await requireWritableUserId();
   if ('error' in auth) return auth.error;
 
   try {

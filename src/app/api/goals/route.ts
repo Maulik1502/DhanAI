@@ -1,6 +1,6 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import { db } from '@/lib/db';
-import { fail, ok, requireUserId, validateJson } from '@/lib/api/responses';
+import { fail, ok, requireUserId, requireWritableUserId, validateJson } from '@/lib/api/responses';
 import { getGoalInstrument, sipRequired, toMonthly } from '@/lib/calculators';
 
 const createGoalSchema = z.object({ name: z.string().min(1), emoji: z.string().default('🎯'), targetAmount: z.number().positive(), currentAmount: z.number().nonnegative().default(0), deadline: z.string().datetime().or(z.string().date()), priority: z.number().int().min(1).default(1) });
@@ -19,15 +19,23 @@ function decorateGoal<T extends { targetAmount: number; currentAmount: number; m
   return { ...goal, progressPct, onTrack: progressPct + 10 >= expectedProgress };
 }
 
+import { isDemoUser, getDemoData } from '@/lib/demo-data';
+
 export async function GET() {
   const auth = await requireUserId();
   if ('error' in auth) return auth.error;
+
+  if (isDemoUser(auth.userId)) {
+    const goals = getDemoData().goals.map((g: any) => decorateGoal({ ...g, deadline: new Date(g.deadline) }));
+    return ok(goals);
+  }
+
   const goals = await db.goal.findMany({ where: { userId: auth.userId, status: { not: 'CANCELLED' } }, orderBy: { deadline: 'asc' } });
   return ok(goals.map(decorateGoal));
 }
 
 export async function POST(request: Request) {
-  const auth = await requireUserId();
+  const auth = await requireWritableUserId();
   if ('error' in auth) return auth.error;
   try {
     const body = await validateJson(request, createGoalSchema);
@@ -51,7 +59,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = await requireUserId();
+  const auth = await requireWritableUserId();
   if ('error' in auth) return auth.error;
   try {
     const body = await validateJson(request, updateGoalSchema);
@@ -70,7 +78,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await requireUserId();
+  const auth = await requireWritableUserId();
   if ('error' in auth) return auth.error;
   try {
     const body = await validateJson(request, deleteGoalSchema);

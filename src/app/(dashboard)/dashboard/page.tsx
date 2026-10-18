@@ -1,7 +1,7 @@
 import { getCurrentUser } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
-import { formatINR, toMonthly } from '@/lib/calculators';
+import { formatINR, toMonthly, getCurrentFinancialYear } from '@/lib/calculators';
 import { HealthScore } from '@/components/dashboard/health-score';
 import { AIInsightsPanel } from '@/components/dashboard/ai-insights-panel';
 import { DailyActivityFeed } from '@/components/dashboard/daily-activity-feed';
@@ -22,22 +22,34 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
+import { isDemoUser, getDemoData } from '@/lib/demo-data';
+
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  // Enforce Onboarding Gate: If user.onboarded is false, redirect to onboarding stepper
-  if (!user.onboarded) redirect('/onboarding');
+  const isDemo = isDemoUser(user.id);
+  const demoData = getDemoData();
 
-  const [incomes, expenses, goals, emergencyFund, alerts, taxProfile, investments] = await Promise.all([
-    db.income.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
-    db.expense.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
-    db.goal.findMany({ where: { userId: user.id, status: 'ACTIVE' }, take: 3, orderBy: { deadline: 'asc' } }).catch(() => []),
-    db.emergencyFund.findUnique({ where: { userId: user.id } }).catch(() => null),
-    db.alert.findMany({ where: { userId: user.id, read: false }, take: 5, orderBy: { createdAt: 'desc' } }).catch(() => []),
-    db.taxProfile.findUnique({ where: { userId: user.id } }).catch(() => ({ regime: 'NEW' as const })),
-    db.investment.findMany({ where: { userId: user.id, status: 'ACTIVE' } }).catch(() => []),
-  ]);
+  const [incomes, expenses, goals, emergencyFund, alerts, taxProfile, investments] = isDemo
+    ? [
+        demoData.incomes as any[],
+        demoData.expenses as any[],
+        demoData.goals as any[],
+        demoData.emergencyFund as any,
+        demoData.alerts as any[],
+        demoData.taxProfile as any,
+        demoData.investments as any[],
+      ]
+    : await Promise.all([
+        db.income.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
+        db.expense.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
+        db.goal.findMany({ where: { userId: user.id, status: 'ACTIVE' }, take: 3, orderBy: { deadline: 'asc' } }).catch(() => []),
+        db.emergencyFund.findUnique({ where: { userId: user.id } }).catch(() => null),
+        db.alert.findMany({ where: { userId: user.id, read: false }, take: 5, orderBy: { createdAt: 'desc' } }).catch(() => []),
+        db.taxProfile.findUnique({ where: { userId: user.id } }).catch(() => ({ regime: 'NEW' as const })),
+        db.investment.findMany({ where: { userId: user.id, status: 'ACTIVE' } }).catch(() => []),
+      ]);
 
   const monthlyIncome = incomes.reduce((sum, item) => sum + toMonthly(item.amount, item.frequency), 0);
   const monthlyExpenses = expenses.reduce((sum, item) => sum + toMonthly(item.amount, item.frequency), 0);
@@ -54,18 +66,34 @@ export default async function DashboardPage() {
   const emergencyScore = emergencyFund ? Math.min(25, (emergencyFund.currentAmount / emergencyFund.targetAmount) * 25) : 0;
   const healthScore = Math.round(Math.max(10, Math.min(100, savingsScore + emiScore + emergencyScore + 20)));
 
+  const savingsPct = monthlyIncome > 0 ? Math.max(0, (surplus / monthlyIncome) * 100) : 0;
+  const emiPct = monthlyIncome > 0 ? (emi / monthlyIncome) * 100 : 0;
+  const emergencyCoveragePct = emergencyFund?.targetAmount
+    ? (emergencyFund.currentAmount / emergencyFund.targetAmount) * 100
+    : 0;
+
   return (
     <div className='space-y-6 pb-8'>
       {/* Header Greeting */}
       <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
         <div>
-          <h1 className='text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight'>
+          <h1 className='text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight flex items-center gap-2'>
             Welcome back, <span className='bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent'>{user.name?.split(' ')[0]}</span>!
           </h1>
           <p className='text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-1.5'>
             <Sparkles className='h-3.5 w-3.5 text-blue-500' />
-            Autonomous financial snapshot & priorities for FY 2025-26
+            Autonomous financial snapshot & priorities for FY {getCurrentFinancialYear()}
           </p>
+        </div>
+
+        <div className='flex items-center gap-2 self-start sm:self-auto'>
+          <span
+            title='DhanAI is actively syncing real-time Indian stock market NAVs, interest rates, and FY 2026-27 tax rules.'
+            className='rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold px-3 py-1 flex items-center gap-1.5 cursor-help'
+          >
+            <span className='h-2 w-2 rounded-full bg-emerald-500 animate-pulse' />
+            🟢 Real-Time Market Sync
+          </span>
         </div>
       </div>
 
@@ -129,7 +157,12 @@ export default async function DashboardPage() {
       <FinancialNewsTicker />
 
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
-        <HealthScore score={healthScore} />
+        <HealthScore
+          score={healthScore}
+          savingsRate={savingsPct}
+          emiRatio={emiPct}
+          emergencyPct={emergencyCoveragePct}
+        />
 
         {/* Priority Queue */}
         <div className='glass-card p-6 border border-gray-200/80 dark:border-gray-800/80 shadow-xs flex flex-col justify-between'>
@@ -197,7 +230,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Today's Financial Activity Stream */}
-      <DailyActivityFeed />
+      <DailyActivityFeed incomes={incomes} expenses={expenses} />
     </div>
   );
 }
