@@ -107,15 +107,15 @@ export function DashboardIncomePrompt({
 
           <div className='flex items-center gap-2 shrink-0 self-start sm:self-auto flex-wrap'>
             <Link
-              href='/expenses'
-              className='inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white px-3.5 py-2 text-xs font-bold shadow-md shadow-amber-500/20 transition-all'
+              href='/expenses?tab=si'
+              className='inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white px-3.5 py-2 text-xs font-bold shadow-md shadow-amber-500/20 transition-all active:scale-95'
             >
               <span>Review Debits</span>
               <ArrowRight className='h-3.5 w-3.5' />
             </Link>
             <Link
-              href='/income'
-              className='inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-white/80 dark:bg-gray-800 px-3.5 py-2 text-xs font-bold text-gray-800 dark:text-gray-200 hover:bg-white transition-all'
+              href='/income?tab=si'
+              className='inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/50 px-3.5 py-2 text-xs font-bold shadow-xs transition-all active:scale-95'
             >
               <span>Review Credits</span>
             </Link>

@@ -7,6 +7,7 @@ import { getAdminSessionFromCookies } from '@/lib/admin/session';
 
 import { isMasterAdmin } from '@/lib/config/master-admin';
 import { AdminLayoutFrame } from '@/components/admin/admin-layout-frame';
+import { ensurePlatformDefaultsSeeded } from '@/lib/admin/seed-platform';
 
 export default async function AdminLayout({
   children,
@@ -47,6 +48,9 @@ export default async function AdminLayout({
   if (!adminSession || adminSession.userId !== user.id) {
     redirect('/profile?mfa_required=true');
   }
+
+  // 4. Ensure platform tasks, AI feature configs & operational baseline are seeded
+  await ensurePlatformDefaultsSeeded().catch(() => {});
 
   const isMaster = isMasterAdmin(user.email);
 

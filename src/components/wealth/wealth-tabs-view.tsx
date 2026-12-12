@@ -5,7 +5,7 @@ import { Landmark, TrendingUp } from 'lucide-react';
 import { BankAccountView } from './bank-account-view';
 import { FullWealthManager } from './full-wealth-manager';
 
-export function WealthTabsView() {
+export function WealthTabsView({ initialCustomAccounts }: { initialCustomAccounts?: any[] }) {
   const [activeTab, setActiveTab] = useState<'bank' | 'portfolio'>('bank');
 
   return (
@@ -36,7 +36,11 @@ export function WealthTabsView() {
         </button>
       </div>
 
-      {activeTab === 'bank' ? <BankAccountView /> : <FullWealthManager />}
+      {activeTab === 'bank' ? (
+        <BankAccountView />
+      ) : (
+        <FullWealthManager initialAccounts={initialCustomAccounts} />
+      )}
     </div>
   );
 }

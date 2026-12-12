@@ -14,6 +14,9 @@ export const ALL_ADMIN_MODULES: AdminModule[] = [
   AdminModule.ACCESS_MGMT,
   AdminModule.CREDIT_SYSTEM,
   AdminModule.MONETIZATION,
+  AdminModule.AI_ENGINE,
+  AdminModule.SCHEDULER,
+  AdminModule.SYSTEM_ALERTS,
 ];
 
 export const ALL_ADMIN_ACTIONS: AdminAction[] = [
@@ -133,6 +136,9 @@ export async function getUserAdminPermissions(
     [AdminModule.ACCESS_MGMT]: makePerms(isMaster),
     [AdminModule.CREDIT_SYSTEM]: makePerms(isMaster),
     [AdminModule.MONETIZATION]: makePerms(isMaster),
+    [AdminModule.AI_ENGINE]: makePerms(isMaster),
+    [AdminModule.SCHEDULER]: makePerms(isMaster),
+    [AdminModule.SYSTEM_ALERTS]: makePerms(isMaster),
   };
 
   if (isMaster) {
@@ -205,17 +211,10 @@ export async function requireAdminPermission(
   | { error: Response }
 > {
   const { requireUserId, fail } = await import('@/lib/api/responses');
-  const { isDemoUser } = await import('@/lib/demo-data');
   const { isAdminEmail } = await import('@/lib/config/admin');
 
   const auth = await requireUserId();
   if ('error' in auth) return { error: auth.error };
-
-  if (isDemoUser(auth.userId)) {
-    return {
-      error: fail('Access Denied: Demo users cannot perform administrative actions.', 403),
-    };
-  }
 
   const dbUser = await db.user.findUnique({
     where: { id: auth.userId },

@@ -24,6 +24,7 @@ import {
   ChevronRight,
   HelpCircle,
   Loader2,
+  Target,
 } from 'lucide-react';
 import {
   compareTaxRegimes,
@@ -190,12 +191,749 @@ export function CaReportsView({
     } catch {}
   };
 
-  // Browser Print / Save PDF
-  const handlePrint = () => {
-    window.print();
+  const CA_DISCLAIMER_TEXT =
+    'NOTE: This is a system-generated financial summary compiled automatically as per your inputted records and simulated tax calculation rules. Actual tax liabilities, eligible Chapter VI-A deductions, and statutory filing schedules must be reviewed, verified, and guided by your qualified Chartered Accountant (CA) or certified tax advisor prior to formal submission of ITR filings.';
+
+  // Standalone, self-contained HTML generator for professional A4 PDF printing
+  const generatePrintableHtml = (type: ReportType) => {
+    const reportTitle =
+      type === 'tax-statement'
+        ? 'Schedule 1: Income Tax Computation & Chapter VI-A Deductions'
+        : type === 'monthly-summary'
+        ? 'Schedule 2: Monthly Cash Inflows, Living Outflows & Surplus Allocation'
+        : type === 'portfolio-performance'
+        ? 'Schedule 3: Portfolio Asset Inventory & Schedule CG (Capital Gains Statement)'
+        : type === 'net-worth-tracker'
+        ? 'Schedule 4: Personal Statement of Assets & Liabilities (CA Balance Sheet)'
+        : 'Schedule 5: Life Goals, Target Corpus Progress & Deficit Analysis';
+
+    let scheduleBody = '';
+
+    if (type === 'tax-statement') {
+      const taxableIncome = chosenRegime === 'NEW' ? taxComparison.newResult.taxableIncome : taxComparison.oldResult.taxableIncome;
+      const stdDed = chosenRegime === 'NEW' ? 75000 : 50000;
+      const permissible80C = chosenRegime === 'OLD' ? Math.min(150000, total80CInvested) : 0;
+      const permissible80D = chosenRegime === 'OLD' ? total80DDeduction : 0;
+      const permissibleNps = chosenRegime === 'OLD' ? totalNpsDeduction : 0;
+      const permissibleHL = chosenRegime === 'OLD' ? homeLoanInterestDeduction : 0;
+
+      scheduleBody = `
+        <div class="schedule-header">
+          <div class="schedule-title">${reportTitle}</div>
+          <span class="schedule-badge">Filing Basis: ${chosenRegime} Regime</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 44%;">Schedule Head / Income Component</th>
+              <th style="width: 20%;">Section / Provision</th>
+              <th style="width: 18%; text-align: right;">Claimed Amount</th>
+              <th style="width: 18%; text-align: right;">Permissible Deduction</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-bold">1. Gross Total Income (Salary & Business)</td>
+              <td style="color: #64748b;">Sec 14</td>
+              <td class="text-right font-mono font-bold">₹${Math.round(annualGrossIncome).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono font-bold">₹${Math.round(annualGrossIncome).toLocaleString('en-IN')}</td>
+            </tr>
+            <tr>
+              <td>2. Standard Deduction (Salaried)</td>
+              <td style="color: #64748b;">Sec 16(ia)</td>
+              <td class="text-right font-mono">₹${stdDed.toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono text-emerald font-bold">-₹${stdDed.toLocaleString('en-IN')}</td>
+            </tr>
+            <tr>
+              <td>3. Tax Saving Investments (ELSS, PPF, Term Ins.)</td>
+              <td style="color: #64748b;">Sec 80C</td>
+              <td class="text-right font-mono">₹${Math.round(total80CInvested).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono ${chosenRegime === 'OLD' ? 'text-emerald font-bold' : ''}">
+                ${chosenRegime === 'OLD' ? `-₹${Math.round(permissible80C).toLocaleString('en-IN')}` : 'N/A in New Regime'}
+              </td>
+            </tr>
+            <tr>
+              <td>4. Medical & Health Insurance Premium</td>
+              <td style="color: #64748b;">Sec 80D</td>
+              <td class="text-right font-mono">₹${Math.round(total80DDeduction).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono ${chosenRegime === 'OLD' ? 'text-emerald font-bold' : ''}">
+                ${chosenRegime === 'OLD' ? `-₹${Math.round(permissible80D).toLocaleString('en-IN')}` : 'N/A in New Regime'}
+              </td>
+            </tr>
+            <tr>
+              <td>5. Voluntary National Pension Scheme (NPS)</td>
+              <td style="color: #64748b;">Sec 80CCD(1B)</td>
+              <td class="text-right font-mono">₹${Math.round(totalNpsDeduction).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono ${chosenRegime === 'OLD' ? 'text-emerald font-bold' : ''}">
+                ${chosenRegime === 'OLD' ? `-₹${Math.round(permissibleNps).toLocaleString('en-IN')}` : 'N/A in New Regime'}
+              </td>
+            </tr>
+            <tr>
+              <td>6. Housing Loan Interest</td>
+              <td style="color: #64748b;">Sec 24(b)</td>
+              <td class="text-right font-mono">₹${Math.round(homeLoanInterestDeduction).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono ${chosenRegime === 'OLD' ? 'text-emerald font-bold' : ''}">
+                ${chosenRegime === 'OLD' ? `-₹${Math.round(permissibleHL).toLocaleString('en-IN')}` : 'N/A in New Regime'}
+              </td>
+            </tr>
+            <tr class="highlight-row">
+              <td>Net Taxable Income</td>
+              <td>-</td>
+              <td class="text-right">-</td>
+              <td class="text-right font-mono text-blue font-bold" style="font-size: 11.5px;">₹${Math.round(taxableIncome).toLocaleString('en-IN')}</td>
+            </tr>
+            <tr style="font-weight: 700;">
+              <td>Computed Gross Tax Liability</td>
+              <td style="color: #64748b;">Slabs + 4% Cess</td>
+              <td class="text-right">-</td>
+              <td class="text-right font-mono font-bold">₹${Math.round(computedTaxLiability).toLocaleString('en-IN')}</td>
+            </tr>
+            <tr>
+              <td class="text-emerald font-bold">Less: Prepaid Taxes / TDS Withheld</td>
+              <td style="color: #64748b;">Form 26AS / AIS</td>
+              <td class="text-right font-mono">₹${Math.round(annualTdsDeducted).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono text-emerald font-bold">-₹${Math.round(annualTdsDeducted).toLocaleString('en-IN')}</td>
+            </tr>
+            <tr class="total-row">
+              <td>${netTaxBalance <= 0 ? 'Net Tax Refund Claimable' : 'Net Tax Payable to Govt'}</td>
+              <td>-</td>
+              <td class="text-right">-</td>
+              <td class="text-right font-mono ${netTaxBalance <= 0 ? 'text-emerald' : 'text-rose'}" style="font-size: 12px;">
+                ${netTaxBalance <= 0 ? `₹${Math.round(Math.abs(netTaxBalance)).toLocaleString('en-IN')} (Refund)` : `₹${Math.round(netTaxBalance).toLocaleString('en-IN')} (Payable)`}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="advisory-box">
+          <span class="advisory-title">CA Tax Strategy Advisory</span>
+          ${taxComparison.recommended === 'NEW'
+            ? `Recommendation: Filing under the New Tax Regime saves approximately ₹${Math.round(taxComparison.savings).toLocaleString('en-IN')} due to the expanded ₹75k standard deduction and lower slab rates.`
+            : `Recommendation: Filing under the Old Tax Regime saves approximately ₹${Math.round(taxComparison.savings).toLocaleString('en-IN')} because your Section 80C, 80D, and Home Loan deductions exceed the New Regime threshold.`}
+        </div>
+      `;
+    } else if (type === 'monthly-summary') {
+      scheduleBody = `
+        <div class="schedule-header">
+          <div class="schedule-title">${reportTitle}</div>
+          <span class="schedule-badge">Monthly Cash Flow Audit</span>
+        </div>
+        <div class="cards-row">
+          <div class="stat-card">
+            <div class="stat-label">Gross Monthly Inflow</div>
+            <div class="stat-value text-emerald">₹${Math.round(monthlyGrossIncome).toLocaleString('en-IN')}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Living & EMI Outflows</div>
+            <div class="stat-value text-rose">₹${Math.round(monthlyExpenses).toLocaleString('en-IN')}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Net Monthly Surplus</div>
+            <div class="stat-value text-blue">₹${Math.round(monthlySurplus).toLocaleString('en-IN')}</div>
+          </div>
+        </div>
+
+        <div class="two-cols">
+          <div class="boxed-col">
+            <div class="col-header col-header-assets">
+              <span>ACTIVE INCOME STREAMS (${incomes.length})</span>
+              <span class="font-mono">₹${Math.round(monthlyGrossIncome).toLocaleString('en-IN')}/mo</span>
+            </div>
+            <div class="col-body">
+              ${incomes.length === 0 ? '<p style="color: #94a3b8; padding: 6px 0;">No active income records.</p>' : incomes.map((inc) => `
+                <div class="item-row">
+                  <div>
+                    <strong>${inc.name}</strong>
+                    <div style="font-size: 9px; color: #64748b;">${inc.type || 'Income'} &bull; ${inc.frequency}</div>
+                  </div>
+                  <span class="font-mono font-bold">₹${Math.round(inc.amount).toLocaleString('en-IN')}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="boxed-col">
+            <div class="col-header col-header-liab">
+              <span>KEY EXPENSES & OBLIGATIONS (${expenses.length})</span>
+              <span class="font-mono">₹${Math.round(monthlyExpenses).toLocaleString('en-IN')}/mo</span>
+            </div>
+            <div class="col-body">
+              ${expenses.length === 0 ? '<p style="color: #94a3b8; padding: 6px 0;">No active expenses recorded.</p>' : expenses.slice(0, 10).map((exp) => `
+                <div class="item-row">
+                  <div>
+                    <strong>${exp.name}</strong>
+                    <div style="font-size: 9px; color: #64748b;">${exp.isEMI ? `EMI (${exp.loanType || 'Loan'})` : exp.category}</div>
+                  </div>
+                  <span class="font-mono font-bold text-rose">₹${Math.round(exp.amount).toLocaleString('en-IN')}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="advisory-box">
+          <span class="advisory-title">Cash Flow & Debt Discipline Metrics</span>
+          Savings Rate: <strong>${savingsRate.toFixed(1)}%</strong> of gross monthly inflow &bull; Debt-to-Income (DTI) Ratio: <strong>${dtiRatio.toFixed(1)}%</strong> (Statutory benchmark: &lt;35% recommended by CAs).
+        </div>
+      `;
+    } else if (type === 'portfolio-performance') {
+      scheduleBody = `
+        <div class="schedule-header">
+          <div class="schedule-title">${reportTitle}</div>
+          <span class="schedule-badge">Capital Gains & Holdings</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 35%;">Asset / Scheme Name</th>
+              <th style="width: 15%;">Asset Class</th>
+              <th style="width: 16%; text-align: right;">Invested Cost</th>
+              <th style="width: 17%; text-align: right;">Current Value</th>
+              <th style="width: 17%; text-align: right;">Unrealized Gain / Return</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${investments.length === 0 ? `
+              <tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 12px;">No investment holdings recorded.</td></tr>
+            ` : investments.map((inv) => {
+              const val = inv.currentValue || inv.amount || 0;
+              const gain = val - inv.amount;
+              const gainPct = inv.amount > 0 ? (gain / inv.amount) * 100 : 0;
+              return `
+                <tr>
+                  <td class="font-bold">${inv.name}</td>
+                  <td style="color: #64748b;">${inv.type}</td>
+                  <td class="text-right font-mono">₹${Math.round(inv.amount).toLocaleString('en-IN')}</td>
+                  <td class="text-right font-mono font-bold">₹${Math.round(val).toLocaleString('en-IN')}</td>
+                  <td class="text-right font-mono font-bold ${gain >= 0 ? 'text-emerald' : 'text-rose'}">
+                    ${gain >= 0 ? '+' : ''}₹${Math.round(gain).toLocaleString('en-IN')} (${gainPct.toFixed(1)}%)
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+            <tr class="total-row">
+              <td>Total Portfolio Valuation</td>
+              <td>${investments.length} Assets</td>
+              <td class="text-right font-mono">₹${Math.round(totalInvestmentsCost).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono text-blue font-bold" style="font-size: 11.5px;">₹${Math.round(totalInvestmentsValue).toLocaleString('en-IN')}</td>
+              <td class="text-right font-mono text-emerald font-bold">
+                +₹${Math.round(Math.max(0, totalInvestmentsValue - totalInvestmentsCost)).toLocaleString('en-IN')}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="advisory-box">
+          <span class="advisory-title">Schedule CG Tax Filing Note</span>
+          Equity mutual funds and direct equities held &gt;12 months are subject to LTCG under Sec 112A (exemption up to ₹1.25L per FY). Debt mutual funds acquired after 1-Apr-2023 are taxed at applicable slab rates. Consult your CA for indexation computations.
+        </div>
+      `;
+    } else if (type === 'net-worth-tracker') {
+      scheduleBody = `
+        <div class="schedule-header">
+          <div class="schedule-title">${reportTitle}</div>
+          <span class="schedule-badge">Audited CA Balance Sheet</span>
+        </div>
+        <div class="two-cols">
+          <div class="boxed-col">
+            <div class="col-header col-header-assets">
+              <span>I. ASSETS & RESERVES</span>
+              <span class="font-mono font-bold">₹${Math.round(totalAssets).toLocaleString('en-IN')}</span>
+            </div>
+            <div class="col-body">
+              <div class="item-row">
+                <span>1. Bank Account Balances (${bankAccounts.length} A/cs)</span>
+                <span class="font-mono font-bold">₹${Math.round(totalBankBalance).toLocaleString('en-IN')}</span>
+              </div>
+              <div class="item-row">
+                <span>2. Liquid Emergency Reserve Buffer</span>
+                <span class="font-mono font-bold">₹${Math.round(emergencyFundAmount).toLocaleString('en-IN')}</span>
+              </div>
+              <div class="item-row">
+                <span>3. Market Investments (MFs, Stocks, FDs)</span>
+                <span class="font-mono font-bold">₹${Math.round(totalInvestmentsValue).toLocaleString('en-IN')}</span>
+              </div>
+              <div class="item-row">
+                <span>4. Retirement Corpus Accumulated Value</span>
+                <span class="font-mono font-bold">₹${Math.round(corpusValue).toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="boxed-col">
+            <div class="col-header col-header-liab">
+              <span>II. LIABILITIES & DEBT</span>
+              <span class="font-mono font-bold">₹${Math.round(totalLiabilities).toLocaleString('en-IN')}</span>
+            </div>
+            <div class="col-body">
+              <div class="item-row">
+                <span>1. Active Loans & EMI Residual Value</span>
+                <span class="font-mono font-bold">₹${Math.round(totalOutstandingDebt).toLocaleString('en-IN')}</span>
+              </div>
+              <div class="item-row">
+                <span>2. Monthly EMI Burden</span>
+                <span class="font-mono font-bold">₹${Math.round(monthlyEmis).toLocaleString('en-IN')}/mo</span>
+              </div>
+              <div class="item-row">
+                <span>3. Unsecured Liabilities / Other</span>
+                <span class="font-mono font-bold">₹0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="background-color: #eff6ff; border: 1.5px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; margin: 12px 0; display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <div style="font-size: 11px; font-weight: 800; color: #1e3a8a;">CONSOLIDATED PERSONAL NET WORTH (Assets &minus; Liabilities)</div>
+            <div style="font-size: 9.5px; color: #3b82f6; margin-top: 2px;">
+              Solvency Ratio: ${totalLiabilities > 0 ? ((totalAssets / totalLiabilities) * 100).toFixed(0) + '%' : '100% Debt-Free'}
+            </div>
+          </div>
+          <div style="font-size: 18px; font-weight: 900; font-family: ui-monospace, monospace; color: #1d4ed8;">
+            ₹${Math.round(netWorth).toLocaleString('en-IN')}
+          </div>
+        </div>
+      `;
+    } else {
+      // goal-progress
+      scheduleBody = `
+        <div class="schedule-header">
+          <div class="schedule-title">${reportTitle}</div>
+          <span class="schedule-badge">Goal Amortization Schedule</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 34%;">Goal Name</th>
+              <th style="width: 18%;">Category</th>
+              <th style="width: 16%; text-align: right;">Target Capital</th>
+              <th style="width: 16%; text-align: right;">Accumulated</th>
+              <th style="width: 16%; text-align: right;">Funded %</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${goals.length === 0 ? `
+              <tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 12px;">No active financial goals recorded.</td></tr>
+            ` : goals.map((g) => {
+              const target = g.targetAmount || 0;
+              const current = g.currentAmount || 0;
+              const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
+              return `
+                <tr>
+                  <td class="font-bold">${g.name}</td>
+                  <td style="color: #64748b;">${g.category || 'WEALTH'}</td>
+                  <td class="text-right font-mono font-bold">₹${Math.round(target).toLocaleString('en-IN')}</td>
+                  <td class="text-right font-mono text-emerald font-bold">₹${Math.round(current).toLocaleString('en-IN')}</td>
+                  <td class="text-right font-mono text-blue font-bold">${pct}%</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    return `
+      <!DOCTYPE html>
+      <html lang="en">
+        <head>
+          <title>DhanAI_CA_Report_${type}_${selectedFY}</title>
+          <meta charset="utf-8" />
+          <style>
+            @page {
+              size: A4 portrait;
+              margin: 12mm 14mm 14mm 14mm;
+            }
+            * {
+              box-sizing: border-box;
+              margin: 0;
+              padding: 0;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+              color: #111827;
+              background-color: #ffffff;
+              padding: 16px;
+              font-size: 11px;
+              line-height: 1.5;
+            }
+            .letterhead {
+              border-bottom: 2px solid #111827;
+              padding-bottom: 12px;
+              margin-bottom: 14px;
+            }
+            .header-top {
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-start;
+            }
+            .brand-row {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+            }
+            .logo-box {
+              width: 26px;
+              height: 26px;
+              background-color: #2563eb;
+              color: #ffffff;
+              border-radius: 6px;
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              font-weight: 900;
+              font-size: 14px;
+            }
+            .brand-title {
+              font-size: 15px;
+              font-weight: 800;
+              letter-spacing: -0.2px;
+              text-transform: uppercase;
+              color: #111827;
+            }
+            .brand-subtitle {
+              font-size: 10px;
+              color: #4b5563;
+              margin-top: 1px;
+            }
+            .ref-box {
+              text-align: right;
+            }
+            .ref-badge {
+              display: inline-block;
+              background-color: #f3f4f6;
+              border: 1px solid #e5e7eb;
+              padding: 2px 7px;
+              border-radius: 4px;
+              font-size: 9.5px;
+              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+              font-weight: 700;
+              color: #374151;
+            }
+            .ref-date {
+              font-size: 9px;
+              color: #6b7280;
+              margin-top: 2px;
+              font-family: ui-monospace, monospace;
+            }
+            .meta-grid {
+              display: grid;
+              grid-template-columns: repeat(4, 1fr);
+              gap: 10px;
+              margin-top: 10px;
+              padding-top: 8px;
+              border-top: 1px solid #e5e7eb;
+              font-size: 10.5px;
+            }
+            .meta-label {
+              font-size: 9px;
+              text-transform: uppercase;
+              font-weight: 700;
+              color: #6b7280;
+              display: block;
+            }
+            .meta-val {
+              font-weight: 700;
+              color: #111827;
+              margin-top: 2px;
+              display: block;
+            }
+            .schedule-header {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin: 12px 0 8px 0;
+              padding-bottom: 5px;
+              border-bottom: 1.5px solid #2563eb;
+            }
+            .schedule-title {
+              font-size: 13px;
+              font-weight: 800;
+              color: #111827;
+            }
+            .schedule-badge {
+              font-size: 10px;
+              font-weight: 700;
+              background-color: #eff6ff;
+              color: #1d4ed8;
+              border: 1px solid #bfdbfe;
+              padding: 2px 7px;
+              border-radius: 4px;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin: 10px 0;
+              font-size: 10.5px;
+              page-break-inside: auto;
+            }
+            tr {
+              page-break-inside: avoid;
+            }
+            th {
+              background-color: #f8fafc;
+              border: 1px solid #cbd5e1;
+              padding: 6px 9px;
+              text-align: left;
+              font-weight: 700;
+              font-size: 9.5px;
+              text-transform: uppercase;
+              color: #334155;
+            }
+            td {
+              border: 1px solid #e2e8f0;
+              padding: 6px 9px;
+              text-align: left;
+              color: #1e293b;
+            }
+            .font-mono {
+              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            }
+            .font-bold { font-weight: 700; }
+            .text-right { text-align: right; }
+            .text-emerald { color: #059669; }
+            .text-rose { color: #dc2626; }
+            .text-blue { color: #2563eb; }
+            .highlight-row {
+              background-color: #f8fafc;
+              font-weight: 700;
+            }
+            .total-row {
+              background-color: #f0fdf4;
+              font-weight: 800;
+              border-top: 1.5px solid #16a34a;
+            }
+            .cards-row {
+              display: grid;
+              grid-template-columns: repeat(3, 1fr);
+              gap: 10px;
+              margin: 10px 0;
+            }
+            .stat-card {
+              border: 1px solid #e2e8f0;
+              border-radius: 6px;
+              padding: 8px 10px;
+              background-color: #f8fafc;
+              text-align: center;
+            }
+            .stat-label {
+              font-size: 9px;
+              font-weight: 700;
+              text-transform: uppercase;
+              color: #64748b;
+            }
+            .stat-value {
+              font-size: 15px;
+              font-weight: 800;
+              margin-top: 2px;
+              font-family: ui-monospace, monospace;
+            }
+            .two-cols {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 12px;
+              margin: 10px 0;
+            }
+            .boxed-col {
+              border: 1px solid #cbd5e1;
+              border-radius: 6px;
+              overflow: hidden;
+            }
+            .col-header {
+              padding: 6px 10px;
+              font-weight: 700;
+              font-size: 10px;
+              display: flex;
+              justify-content: space-between;
+            }
+            .col-header-assets {
+              background-color: #ecfdf5;
+              border-bottom: 1px solid #a7f3d0;
+              color: #065f46;
+            }
+            .col-header-liab {
+              background-color: #fef2f2;
+              border-bottom: 1px solid #fecaca;
+              color: #991b1b;
+            }
+            .col-body {
+              padding: 8px 10px;
+            }
+            .item-row {
+              display: flex;
+              justify-content: space-between;
+              padding: 3.5px 0;
+              border-bottom: 1px solid #f1f5f9;
+              font-size: 10px;
+            }
+            .item-row:last-child {
+              border-bottom: none;
+            }
+            .advisory-box {
+              margin-top: 10px;
+              padding: 8px 10px;
+              background-color: #fefce8;
+              border: 1px solid #fef08a;
+              border-radius: 6px;
+              font-size: 9.5px;
+              color: #854d0e;
+              line-height: 1.45;
+              page-break-inside: avoid;
+            }
+            .advisory-title {
+              font-weight: 800;
+              text-transform: uppercase;
+              margin-bottom: 2px;
+              display: block;
+            }
+            .disclaimer-card {
+              margin-top: 14px;
+              padding: 10px 12px;
+              background-color: #fffbeb;
+              border: 1.5px solid #f59e0b;
+              border-radius: 6px;
+              color: #92400e;
+              font-size: 9.5px;
+              line-height: 1.45;
+              page-break-inside: avoid;
+            }
+            .disclaimer-card strong {
+              display: block;
+              margin-bottom: 2px;
+              font-size: 9.5px;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+              color: #78350f;
+            }
+            .footer {
+              margin-top: 16px;
+              padding-top: 10px;
+              border-top: 1px solid #cbd5e1;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              font-size: 9px;
+              color: #64748b;
+              page-break-inside: avoid;
+            }
+            .seal-badge {
+              border: 1px dashed #64748b;
+              padding: 3px 6px;
+              border-radius: 4px;
+              font-family: ui-monospace, monospace;
+              font-size: 8.5px;
+              font-weight: 700;
+              color: #334155;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="letterhead">
+            <div class="header-top">
+              <div>
+                <div class="brand-row">
+                  <div class="logo-box">Đ</div>
+                  <span class="brand-title">DhanAI Financial Advisory & Tax Practice</span>
+                </div>
+                <div class="brand-subtitle">
+                  Certified Personal Finance Statement & Chartered Accountant Filing Schedule
+                </div>
+              </div>
+              <div class="ref-box">
+                <span class="ref-badge">DHAN-CA-${selectedFY}-${type.toUpperCase()}</span>
+                <div class="ref-date">Generated: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+              </div>
+            </div>
+            <div class="meta-grid">
+              <div>
+                <span class="meta-label">Taxpayer / Client</span>
+                <span class="meta-val">${user?.name || 'Authorized Taxpayer'}</span>
+              </div>
+              <div>
+                <span class="meta-label">Email / Identifier</span>
+                <span class="meta-val" style="font-family: ui-monospace, monospace;">${user?.email || 'dhanai.user@local'}</span>
+              </div>
+              <div>
+                <span class="meta-label">Financial Year</span>
+                <span class="meta-val">FY ${selectedFY}</span>
+              </div>
+              <div>
+                <span class="meta-label">Assessment Year</span>
+                <span class="meta-val" style="color: #2563eb;">AY 20${Number(selectedFY.split('-')[1])}-20${Number(selectedFY.split('-')[1]) + 1}</span>
+              </div>
+            </div>
+          </div>
+
+          ${scheduleBody}
+
+          <div class="disclaimer-card">
+            <strong>⚠️ Statutory Disclaimer & Chartered Accountant Guidance Notice:</strong>
+            ${CA_DISCLAIMER_TEXT}
+          </div>
+
+          <div class="footer">
+            <div>
+              <div style="font-weight: 700; color: #111827;">Verified by DhanAI Financial Intelligence Engine</div>
+              <div>Computed in accordance with Indian Income Tax Act 1961 provisions for Assessment Year 20${Number(selectedFY.split('-')[1])}-20${Number(selectedFY.split('-')[1]) + 1}.</div>
+            </div>
+            <div class="seal-badge">[DIGITALLY SEALED DOCUMENT - AUTHENTIC COPY]</div>
+          </div>
+        </body>
+      </html>
+    `;
   };
 
-  // Export JSON file for CA software
+  // High-reliability Browser Print / PDF via isolated iframe
+  const handlePrint = (reportType?: ReportType) => {
+    const typeToPrint = reportType || activeModalReport || 'tax-statement';
+    const html = generatePrintableHtml(typeToPrint);
+
+    // Clean up any stale print frames
+    const oldFrame = document.getElementById('dhanai-print-frame');
+    if (oldFrame) {
+      oldFrame.remove();
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'dhanai-print-frame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow?.document || iframe.contentDocument;
+    if (!frameDoc) {
+      window.print();
+      return;
+    }
+
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+
+    // Allow browser print subsystem to parse and execute print preview
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch (err) {
+        console.error('Iframe print error, falling back to window.print', err);
+        window.print();
+      } finally {
+        setTimeout(() => {
+          iframe.remove();
+        }, 3000);
+      }
+    }, 300);
+  };
+
+  // Export JSON file for CA software with statutory disclaimer
   const handleExportJSON = () => {
     const exportData = {
       taxpayer: {
@@ -238,6 +976,9 @@ export function CaReportsView({
         frequency: inc.frequency,
         tds: inc.tdsDeducted,
       })),
+      disclaimer: CA_DISCLAIMER_TEXT,
+      statutoryNotice:
+        'System-generated data for advisory preview only. Must consult with a certified CA for actual tax filings.',
       generatedAt: new Date().toISOString(),
       generator: 'DhanAI Tax & CA Engine',
     };
@@ -251,7 +992,7 @@ export function CaReportsView({
     URL.revokeObjectURL(url);
   };
 
-  // Copy Summary to clipboard
+  // Copy Summary to clipboard with statutory disclaimer
   const handleCopySummary = () => {
     const text = `=== DHANAI CA REPORT SUMMARY (${selectedFY}) ===
 Taxpayer: ${user?.name || 'Client'} (${user?.email || 'N/A'})
@@ -261,6 +1002,11 @@ Calculated Tax: ₹${Math.round(computedTaxLiability).toLocaleString('en-IN')}
 TDS Deducted: ₹${Math.round(annualTdsDeducted).toLocaleString('en-IN')}
 Net Tax Payable / (Refund): ₹${Math.round(netTaxBalance).toLocaleString('en-IN')}
 Total Net Worth: ₹${Math.round(netWorth).toLocaleString('en-IN')}
+
+=======================================================
+⚠️ STATUTORY DISCLAIMER & CA GUIDANCE NOTICE:
+${CA_DISCLAIMER_TEXT}
+=======================================================
 Generated via DhanAI Platform`;
 
     navigator.clipboard.writeText(text);
@@ -329,6 +1075,21 @@ Generated via DhanAI Platform`;
         `Net Worth: ₹${Math.round(netWorth).toLocaleString('en-IN')}`,
       ],
     },
+    {
+      id: 'goal-progress' as ReportType,
+      title: 'Life Goals & Target Corpus Progress',
+      badge: 'Goal Amortization',
+      badgeColor: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20',
+      icon: Target,
+      iconColor: 'bg-teal-500/10 text-teal-600 dark:text-teal-400',
+      description:
+        'Audit of funded savings goals, target capital deadlines, funding ratio, and accumulated surplus allocation.',
+      highlights: [
+        `Active Goals: ${goals.length}`,
+        `Target Capital: ₹${Math.round(goals.reduce((s, g) => s + (g.targetAmount || 0), 0)).toLocaleString('en-IN')}`,
+        `Accumulated: ₹${Math.round(goals.reduce((s, g) => s + (g.currentAmount || 0), 0)).toLocaleString('en-IN')}`,
+      ],
+    },
   ];
 
   return (
@@ -367,6 +1128,21 @@ Generated via DhanAI Platform`;
               CA Ready • {chosenRegime} Regime
             </span>
           </div>
+        </div>
+      </div>
+
+      {/* Statutory Guidance Notice */}
+      <div className='p-3.5 sm:p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 flex items-start gap-3 text-xs'>
+        <div className='p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5'>
+          <AlertCircle className='h-4 w-4' />
+        </div>
+        <div className='space-y-0.5'>
+          <p className='font-bold text-amber-900 dark:text-amber-200'>
+            Statutory Disclaimer & Chartered Accountant Guidance Notice
+          </p>
+          <p className='text-amber-800/90 dark:text-amber-300/90 leading-relaxed text-[11px]'>
+            All reports, PDF printables, and JSON data below are system-compiled calculations based on your inputted records. Actual tax liability and Chapter VI-A deductions must be reviewed, verified, and guided with your qualified Chartered Accountant (CA) or certified tax advisor prior to statutory ITR filing.
+          </p>
         </div>
       </div>
 
@@ -444,13 +1220,18 @@ Generated via DhanAI Platform`;
               </div>
 
               {/* Bottom Actions */}
-              <div className='pt-4 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2'>
-                <span className='text-[11px] text-gray-400 flex items-center gap-1'>
-                  <Printer className='h-3.5 w-3.5 text-emerald-500' /> Printable PDF & JSON
-                </span>
+              <div className='pt-4 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2 flex-wrap'>
+                <button
+                  onClick={() => handlePrint(report.id)}
+                  className='text-[11px] font-semibold text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1.5 transition-colors cursor-pointer py-1'
+                  title='Directly Print / Save PDF'
+                >
+                  <Printer className='h-3.5 w-3.5 text-emerald-500' />
+                  <span>Direct PDF Print</span>
+                </button>
                 <button
                   onClick={() => handleOpenReport(report.id)}
-                  className='inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700 transition-all active:scale-95'
+                  className='inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition-all active:scale-95'
                 >
                   <FileText className='h-3.5 w-3.5' />
                   <span>Preview & Print CA Report</span>
@@ -492,7 +1273,7 @@ Generated via DhanAI Platform`;
                   <span>JSON</span>
                 </button>
                 <button
-                  onClick={handlePrint}
+                  onClick={() => handlePrint(activeModalReport)}
                   className='inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold bg-blue-600 text-white shadow-xs hover:bg-blue-700'
                   title='Print / Save as PDF'
                 >
@@ -507,29 +1288,6 @@ Generated via DhanAI Platform`;
                 </button>
               </div>
             </div>
-
-            {/* Print Stylesheet */}
-            <style jsx global>{`
-              @media print {
-                body * {
-                  visibility: hidden !important;
-                }
-                #ca-report-document,
-                #ca-report-document * {
-                  visibility: visible !important;
-                }
-                #ca-report-document {
-                  position: absolute !important;
-                  left: 0 !important;
-                  top: 0 !important;
-                  width: 100% !important;
-                  margin: 0 !important;
-                  padding: 24px !important;
-                  background: white !important;
-                  color: black !important;
-                }
-              }
-            `}</style>
 
             {/* Document Body (Printable Area) */}
             <div id='ca-report-document' className='p-6 sm:p-10 overflow-y-auto space-y-6 text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-900'>
@@ -902,6 +1660,70 @@ Generated via DhanAI Platform`;
                   </div>
                 </div>
               )}
+
+              {/* REPORT CONTENT 5: LIFE GOALS & TARGET CORPUS PROGRESS */}
+              {activeModalReport === 'goal-progress' && (
+                <div className='space-y-6'>
+                  <h2 className='text-base font-extrabold tracking-tight'>
+                    Schedule 5: Life Goals, Target Corpus Progress & Deficit Analysis
+                  </h2>
+
+                  <div className='border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden text-xs'>
+                    <table className='w-full text-left'>
+                      <thead className='bg-gray-50 dark:bg-gray-800/80 font-bold border-b border-gray-200 dark:border-gray-700'>
+                        <tr>
+                          <th className='p-3'>Goal Name</th>
+                          <th className='p-3'>Category</th>
+                          <th className='p-3 text-right'>Target Capital</th>
+                          <th className='p-3 text-right'>Accumulated</th>
+                          <th className='p-3 text-right'>Funded %</th>
+                        </tr>
+                      </thead>
+                      <tbody className='divide-y divide-gray-200 dark:divide-gray-800'>
+                        {goals.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className='p-4 text-center text-gray-400'>
+                              No active financial goals recorded.
+                            </td>
+                          </tr>
+                        ) : (
+                          goals.map((g, i) => {
+                            const target = g.targetAmount || 0;
+                            const current = g.currentAmount || 0;
+                            const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
+                            return (
+                              <tr key={i}>
+                                <td className='p-3 font-semibold'>{g.name}</td>
+                                <td className='p-3 text-gray-500'>{g.category || 'WEALTH'}</td>
+                                <td className='p-3 text-right font-mono font-bold'>
+                                  ₹{Math.round(target).toLocaleString('en-IN')}
+                                </td>
+                                <td className='p-3 text-right font-mono text-emerald-600 dark:text-emerald-400 font-bold'>
+                                  ₹{Math.round(current).toLocaleString('en-IN')}
+                                </td>
+                                <td className='p-3 text-right font-mono font-bold text-blue-600 dark:text-blue-400'>
+                                  {pct}%
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Statutory Disclaimer & CA Guidance Notice */}
+              <div className='p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-900/60 text-amber-900 dark:text-amber-200 space-y-1.5 text-xs disclaimer-card'>
+                <div className='flex items-center gap-1.5 font-bold uppercase tracking-wider text-[11px] text-amber-800 dark:text-amber-300'>
+                  <AlertCircle className='h-4 w-4 shrink-0 text-amber-600' />
+                  <span>Statutory Disclaimer & Chartered Accountant Guidance Notice</span>
+                </div>
+                <p className='text-[11px] leading-relaxed text-amber-800/95 dark:text-amber-300/95'>
+                  {CA_DISCLAIMER_TEXT}
+                </p>
+              </div>
 
               {/* Official CA Stamp / Sign-off Footer */}
               <div className='pt-6 border-t border-gray-200 dark:border-gray-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-[11px] text-gray-500'>

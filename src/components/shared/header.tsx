@@ -17,16 +17,20 @@ import { signOut } from 'next-auth/react';
 import { useAppStore } from '@/store/useAppStore';
 import { useAlerts } from '@/hooks/useAlerts';
 import { UserCreditBadge } from './user-credit-badge';
+import { getPlanTheme } from '@/lib/theme/plan-themes';
 
 export function Header({
   userName,
   userInitial,
   userAvatar,
+  isAdmin,
+  userPlan,
 }: {
   userName: string;
   userInitial: string;
   userAvatar?: string | null;
   isAdmin?: boolean;
+  userPlan?: string | null;
 }) {
   const [avatarError, setAvatarError] = useState(false);
   const pathname = usePathname();
@@ -37,6 +41,7 @@ export function Header({
   const [adminUnread, setAdminUnread] = useState(0);
 
   const isAdminPath = pathname?.startsWith('/admin');
+  const planTheme = getPlanTheme(userPlan);
 
   useEffect(() => {
     if (!isAdminPath) return;
@@ -95,13 +100,13 @@ export function Header({
 
   return (
     <header
-      className={`sticky top-0 z-30 transition-colors ${
+      className={`sticky top-0 z-30 pt-[env(safe-area-inset-top,0px)] transition-colors ${
         isAdminPath
           ? 'border-b border-purple-900/60 bg-slate-900/95 text-white backdrop-blur-md shadow-md shadow-purple-950/20'
           : 'border-b border-gray-200/80 bg-white/85 text-gray-900 backdrop-blur-md dark:border-gray-800/80 dark:bg-gray-900/85'
       }`}
     >
-      <div className='w-full flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8'>
+      <div className='w-full flex h-14 sm:h-16 items-center justify-between px-3.5 sm:px-6 lg:px-8'>
         {/* Left Section: Mobile Menu & Brand */}
         <div className='flex items-center gap-3'>
           <button
@@ -143,8 +148,8 @@ export function Header({
               <div>
                 <div className='flex items-center gap-1.5'>
                   <span className='font-extrabold text-lg text-gray-900 dark:text-white tracking-tight'>DhanAI</span>
-                  <span className='rounded-full px-2 py-0.5 text-[10px] font-extrabold bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'>
-                    PRO
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold shadow-xs transition-colors ${planTheme.headerBadgeClass}`}>
+                    {planTheme.shortLabel}
                   </span>
                 </div>
                 <p className='text-xs text-gray-500 dark:text-gray-400 hidden sm:block'>
@@ -257,8 +262,8 @@ export function Header({
                 <p className='text-xs font-semibold text-gray-900 dark:text-white leading-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors'>
                   {userName}
                 </p>
-                <p className='text-[10px] text-emerald-600 dark:text-emerald-400 font-medium'>
-                  Verified Investor
+                <p className={`text-[10px] font-semibold transition-colors ${planTheme.accentTextClass}`}>
+                  {planTheme.displayName}
                 </p>
               </div>
             </Link>

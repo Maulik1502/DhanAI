@@ -32,6 +32,7 @@ import { AIPortfolioCheckCard } from '@/components/investments/ai-portfolio-chec
 import type { PortfolioCheckReport } from '@/app/api/investments/ai-check/route';
 import { PendingConfirmationBanner } from '@/components/finances/pending-confirmation-banner';
 import type { PendingConfirmation } from '@/lib/finances/si-engine';
+import { getAssetClassColor } from '@/lib/theme/portfolio-colors';
 
 type InvestmentItem = {
   id: string;
@@ -63,6 +64,7 @@ export function InvestmentsView({ initialInvestments, goals = [] }: Props) {
   const [prefill, setPrefill] = useState<any>(null);
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [toast, setToast] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // AI Portfolio Check In-Place State
   const [aiReport, setAiReport] = useState<PortfolioCheckReport | null>(null);
@@ -181,8 +183,6 @@ export function InvestmentsView({ initialInvestments, goals = [] }: Props) {
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to remove "${name}" from your portfolio?`)) return;
-
     try {
       const res = await fetch('/api/investments', {
         method: 'DELETE',
@@ -198,6 +198,8 @@ export function InvestmentsView({ initialInvestments, goals = [] }: Props) {
       }
     } catch {
       showToast('Network error while removing');
+    } finally {
+      setConfirmDeleteId(null);
     }
   };
 
@@ -453,7 +455,7 @@ export function InvestmentsView({ initialInvestments, goals = [] }: Props) {
                       <h3 className='font-bold text-gray-900 dark:text-white text-sm sm:text-base truncate'>
                         {item.name}
                       </h3>
-                      <span className='rounded-md bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 border border-blue-200/50 dark:border-blue-900/50'>
+                      <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${getAssetClassColor(item.type).badgeClass}`}>
                         {item.type.replaceAll('_', ' ')}
                       </span>
                       {item.isCorpus && (
@@ -510,13 +512,31 @@ export function InvestmentsView({ initialInvestments, goals = [] }: Props) {
                     </div>
 
                     <div className='flex items-center gap-1'>
-                      <button
-                        onClick={() => handleDelete(item.id, item.name)}
-                        title='Remove investment'
-                        className='p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all'
-                      >
-                        <Trash2 className='h-3.5 w-3.5' />
-                      </button>
+                      {confirmDeleteId === item.id ? (
+                        <div className='flex items-center gap-1.5 bg-rose-50 dark:bg-rose-950/80 p-1 rounded-lg border border-rose-200 dark:border-rose-900 animate-in fade-in duration-150'>
+                          <span className='text-[10px] font-bold text-rose-700 dark:text-rose-300 px-1'>Delete?</span>
+                          <button
+                            onClick={() => handleDelete(item.id, item.name)}
+                            className='px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-500'
+                          >
+                            Yes
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className='px-2 py-0.5 rounded-md bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-[10px] font-medium hover:bg-gray-300'
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          title='Remove investment'
+                          className='p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all'
+                        >
+                          <Trash2 className='h-3.5 w-3.5' />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

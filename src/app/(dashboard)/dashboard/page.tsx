@@ -22,34 +22,20 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
-import { isDemoUser, getDemoData } from '@/lib/demo-data';
-
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  const isDemo = isDemoUser(user.id);
-  const demoData = getDemoData();
-
-  const [incomes, expenses, goals, emergencyFund, alerts, taxProfile, investments] = isDemo
-    ? [
-        demoData.incomes as any[],
-        demoData.expenses as any[],
-        demoData.goals as any[],
-        demoData.emergencyFund as any,
-        demoData.alerts as any[],
-        demoData.taxProfile as any,
-        demoData.investments as any[],
-      ]
-    : await Promise.all([
-        db.income.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
-        db.expense.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
-        db.goal.findMany({ where: { userId: user.id, status: 'ACTIVE' }, take: 3, orderBy: { deadline: 'asc' } }).catch(() => []),
-        db.emergencyFund.findUnique({ where: { userId: user.id } }).catch(() => null),
-        db.alert.findMany({ where: { userId: user.id, read: false }, take: 5, orderBy: { createdAt: 'desc' } }).catch(() => []),
-        db.taxProfile.findUnique({ where: { userId: user.id } }).catch(() => ({ regime: 'NEW' as const })),
-        db.investment.findMany({ where: { userId: user.id, status: 'ACTIVE' } }).catch(() => []),
-      ]);
+  const [incomes, expenses, goals, emergencyFund, alerts, taxProfile, investments] =
+    await Promise.all([
+      db.income.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
+      db.expense.findMany({ where: { userId: user.id, isActive: true } }).catch(() => []),
+      db.goal.findMany({ where: { userId: user.id, status: 'ACTIVE' }, take: 3, orderBy: { deadline: 'asc' } }).catch(() => []),
+      db.emergencyFund.findUnique({ where: { userId: user.id } }).catch(() => null),
+      db.alert.findMany({ where: { userId: user.id, read: false }, take: 5, orderBy: { createdAt: 'desc' } }).catch(() => []),
+      db.taxProfile.findUnique({ where: { userId: user.id } }).catch(() => ({ regime: 'NEW' as const })),
+      db.investment.findMany({ where: { userId: user.id, status: 'ACTIVE' } }).catch(() => []),
+    ]);
 
   const monthlyIncome = incomes.reduce((sum, item) => sum + toMonthly(item.amount, item.frequency), 0);
   const monthlyExpenses = expenses.reduce((sum, item) => sum + toMonthly(item.amount, item.frequency), 0);

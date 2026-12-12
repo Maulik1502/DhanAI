@@ -97,6 +97,7 @@ export function AdminInsuranceManager({
   const [approvingRequest, setApprovingRequest] = useState<InsuranceDealRequestItem | null>(null);
   const [rejectingRequest, setRejectingRequest] = useState<InsuranceDealRequestItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [confirmDeleteDealId, setConfirmDeleteDealId] = useState<string | null>(null);
 
   // Status & loading
   const [refreshing, setRefreshing] = useState(false);
@@ -236,7 +237,7 @@ export function AdminInsuranceManager({
       showToast('Permission denied: DELETE permission required');
       return;
     }
-    if (!confirm('Are you sure you want to remove this approved insurance deal? It will no longer be visible to investors.')) return;
+    setConfirmDeleteDealId(null);
     try {
       const res = await fetch(`/api/admin/insurance-deals?id=${id}`, { method: 'DELETE' });
       if (res.ok) {
@@ -328,13 +329,18 @@ export function AdminInsuranceManager({
   // Confirm Request Rejection
   const handleConfirmRejection = async () => {
     if (!rejectingRequest) return;
+    const trimmedReason = rejectionReason.trim();
+    if (trimmedReason.length < 10) {
+      showToast('Rejection reason must be at least 10 characters for compliance records');
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/insurance-deals/requests/${rejectingRequest.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'REJECT',
-          rejectionReason: rejectionReason.trim() || 'Rejected by administrator',
+          rejectionReason: trimmedReason,
         }),
       });
 
@@ -343,7 +349,7 @@ export function AdminInsuranceManager({
         setRequests((prev) =>
           prev.map((r) =>
             r.id === rejectingRequest.id
-              ? { ...r, status: 'REJECTED', rejectionReason: rejectionReason }
+              ? { ...r, status: 'REJECTED', rejectionReason: trimmedReason }
               : r
           )
         );
@@ -355,6 +361,24 @@ export function AdminInsuranceManager({
       }
     } catch {
       showToast('Network error during rejection');
+    }
+  };
+
+  // Asynchronously refetch pending requests without full page reload
+  const refreshRequests = async () => {
+    try {
+      setRefreshing(true);
+      const res = await fetch('/api/admin/insurance-deals/requests');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data) {
+          setRequests(json.data);
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -672,13 +696,30 @@ export function AdminInsuranceManager({
                           </button>
                         )}
                         {canDelete && (
-                          <button
-                            onClick={() => handleDeleteDeal(deal.id)}
-                            className='p-1.5 rounded-lg border border-gray-200 text-gray-400 hover:text-rose-600 hover:border-rose-300 dark:border-gray-700'
-                            title='Delete Deal'
-                          >
-                            <Trash2 className='h-3.5 w-3.5' />
-                          </button>
+                          confirmDeleteDealId === deal.id ? (
+                            <div className='flex items-center gap-1 bg-rose-50 dark:bg-rose-950/60 p-0.5 px-1 rounded-lg border border-rose-200 dark:border-rose-900'>
+                              <button
+                                onClick={() => handleDeleteDeal(deal.id)}
+                                className='px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-700'
+                              >
+                                Del?
+                              </button>
+                              <button
+                                onClick={() => setConfirmDeleteDealId(null)}
+                                className='px-1 text-gray-500 hover:text-gray-700 dark:text-gray-400 text-[10px]'
+                              >
+                                &times;
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setConfirmDeleteDealId(deal.id)}
+                              className='p-1.5 rounded-lg border border-gray-200 text-gray-400 hover:text-rose-600 hover:border-rose-300 dark:border-gray-700'
+                              title='Delete Deal'
+                            >
+                              <Trash2 className='h-3.5 w-3.5' />
+                            </button>
+                          )
                         )}
                       </div>
                     </td>
@@ -884,6 +925,12 @@ export function AdminInsuranceManager({
             setActiveTab('APPROVED');
             showToast('Deal directly published to consumer feed!');
           }}
+          onBatchSubmitted={async () => {
+            await refreshRequests();
+            setActiveTab('REQUESTS');
+            setRequestFilter('PENDING');
+            showToast('Bulk batch deals imported to Request Board for approval!');
+          }}
         />
       )}
 
@@ -907,7 +954,7 @@ export function AdminInsuranceManager({
               <span>Reject Insurance Deal Request</span>
             </div>
             <p className='text-xs text-gray-500'>
-              Rejecting <strong>{rejectingRequest.planName}</strong> ({rejectingRequest.provider}). Provide a reason for records:
+              Rejecting <strong>{rejectingRequest.planName}</strong> ({rejectingRequest.provider}). Provide a reason for compliance audit records (minimum 10 characters):
             </p>
             <textarea
               rows={3}
@@ -916,21 +963,30 @@ export function AdminInsuranceManager({
               placeholder='e.g., Claim settlement ratio below DhanAI minimum threshold 95%'
               className='w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 text-xs focus:outline-none focus:border-rose-500'
             />
-            <div className='flex items-center justify-end gap-2 pt-2'>
-              <button
-                type='button'
-                onClick={() => setRejectingRequest(null)}
-                className='px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100'
-              >
-                Cancel
-              </button>
-              <button
-                type='button'
-                onClick={handleConfirmRejection}
-                className='px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-500 shadow-sm'
-              >
-                Confirm Rejection
-              </button>
+            <div className='flex items-center justify-between pt-1'>
+              <span className={`text-[11px] font-medium ${rejectionReason.trim().length >= 10 ? 'text-emerald-500' : 'text-gray-400'}`}>
+                {rejectionReason.trim().length} / 10 chars min
+              </span>
+              <div className='flex items-center gap-2'>
+                <button
+                  type='button'
+                  onClick={() => {
+                    setRejectingRequest(null);
+                    setRejectionReason('');
+                  }}
+                  className='px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                >
+                  Cancel
+                </button>
+                <button
+                  type='button'
+                  disabled={rejectionReason.trim().length < 10}
+                  onClick={handleConfirmRejection}
+                  className='px-4 py-2 rounded-xl bg-rose-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold hover:bg-rose-500 shadow-sm transition-all'
+                >
+                  Confirm Rejection
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -979,12 +1035,14 @@ function UploadAndImportPanel({
   canUploadSingle,
   onDealSubmitted,
   onDirectlyPublished,
+  onBatchSubmitted,
 }: {
   canApprove: boolean;
   canUploadCSV: boolean;
   canUploadSingle: boolean;
   onDealSubmitted: (req: InsuranceDealRequestItem) => void;
   onDirectlyPublished: (deal: InsuranceDeal) => void;
+  onBatchSubmitted?: () => Promise<void> | void;
 }) {
   const [mode, setMode] = useState<'CSV' | 'SINGLE'>(canUploadCSV ? 'CSV' : 'SINGLE');
 
@@ -1109,7 +1167,11 @@ function UploadAndImportPanel({
       if (res.ok) {
         setParsedRows([]);
         setCsvText('');
-        window.location.reload(); // Refresh to populate new batch
+        if (onBatchSubmitted) {
+          await onBatchSubmitted();
+        } else {
+          window.location.reload();
+        }
       } else {
         setCsvError(json.error || 'Failed to submit batch');
       }
@@ -1137,6 +1199,31 @@ function UploadAndImportPanel({
   const handleSubmitSingle = async (e: React.FormEvent) => {
     e.preventDefault();
     setSingleError('');
+
+    // Regulatory and bounds validation
+    const csrVal = parseFloat(claimSettlementRatio);
+    if (isNaN(csrVal) || csrVal < 0 || csrVal > 100) {
+      setSingleError('Claim Settlement Ratio must be between 0% and 100%');
+      return;
+    }
+
+    const solVal = parseFloat(solvencyRatio);
+    if (isNaN(solVal) || solVal < 1.0) {
+      setSingleError('Solvency Ratio must be at least 1.0 (IRDAI regulatory floor is 1.5)');
+      return;
+    }
+
+    const ratingVal = parseFloat(rating);
+    if (isNaN(ratingVal) || ratingVal < 1.0 || ratingVal > 5.0) {
+      setSingleError('Rating must be between 1.0 and 5.0');
+      return;
+    }
+
+    if (sourceUrl.trim() && !/^https?:\/\//i.test(sourceUrl.trim())) {
+      setSingleError('Partner URL must begin with http:// or https://');
+      return;
+    }
+
     setIsSubmittingSingle(true);
 
     try {
@@ -1149,11 +1236,11 @@ function UploadAndImportPanel({
         originalPremium: originalPremium ? parseFloat(originalPremium) : undefined,
         discountText: discountText.trim() || undefined,
         discountPercent: discountPercent ? parseFloat(discountPercent) : undefined,
-        claimSettlementRatio: parseFloat(claimSettlementRatio) || 98.0,
-        solvencyRatio: parseFloat(solvencyRatio) || 1.8,
+        claimSettlementRatio: csrVal,
+        solvencyRatio: solVal,
         features: features.split('\n').map((f) => f.trim()).filter(Boolean),
         bestFor: bestFor.trim(),
-        rating: parseFloat(rating) || 4.8,
+        rating: ratingVal,
         networkHospitals: networkHospitals ? parseInt(networkHospitals) : undefined,
         sourceUrl: sourceUrl.trim() || undefined,
         affiliateCommission: affiliateCommission.trim() || undefined,
@@ -1726,6 +1813,29 @@ function EditDealModal({
       return;
     }
 
+    const csrVal = parseFloat(claimSettlementRatio);
+    if (isNaN(csrVal) || csrVal < 0 || csrVal > 100) {
+      setError('Claim Settlement Ratio must be between 0% and 100%');
+      return;
+    }
+
+    const solVal = parseFloat(solvencyRatio);
+    if (isNaN(solVal) || solVal < 1.0) {
+      setError('Solvency Ratio must be at least 1.0 (IRDAI regulatory floor is 1.5)');
+      return;
+    }
+
+    const ratingVal = parseFloat(rating);
+    if (isNaN(ratingVal) || ratingVal < 1.0 || ratingVal > 5.0) {
+      setError('Rating must be between 1.0 and 5.0');
+      return;
+    }
+
+    if (sourceUrl.trim() && !/^https?:\/\//i.test(sourceUrl.trim())) {
+      setError('Partner URL must begin with http:// or https://');
+      return;
+    }
+
     const rawPriority = parseInt(priorityOrder);
     const sanitizedPriority = sanitizePriorityOrder(rawPriority, isSponsored);
 
@@ -1739,10 +1849,10 @@ function EditDealModal({
       originalPremium: originalPremium ? parseFloat(originalPremium) : undefined,
       discountText: discountText.trim() || undefined,
       discountPercent: discountPercent ? parseFloat(discountPercent) : undefined,
-      claimSettlementRatio: parseFloat(claimSettlementRatio) || 99.0,
-      solvencyRatio: parseFloat(solvencyRatio) || 1.8,
+      claimSettlementRatio: csrVal,
+      solvencyRatio: solVal,
       bestFor: bestFor.trim(),
-      rating: parseFloat(rating) || 4.8,
+      rating: ratingVal,
       sourceUrl: sourceUrl.trim() || undefined,
       affiliateCommission: affiliateCommission.trim() || undefined,
       priorityOrder: sanitizedPriority,

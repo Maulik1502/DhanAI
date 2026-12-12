@@ -84,7 +84,7 @@ export function PendingConfirmationBanner({
       setEditingItem(null);
       if (onConfirmed) onConfirmed();
     } catch (err: any) {
-      alert(err.message || 'Confirmation failed');
+      showToast(err.message || 'Confirmation failed');
     } finally {
       setLoadingId(null);
     }
@@ -107,7 +107,7 @@ export function PendingConfirmationBanner({
       showToast(`Skipped ${item.name} for this month.`);
       if (onConfirmed) onConfirmed();
     } catch (err: any) {
-      alert(err.message || 'Skip failed');
+      showToast(err.message || 'Skip failed');
     } finally {
       setLoadingId(null);
     }
@@ -346,7 +346,7 @@ export function PendingConfirmationBanner({
                 onClick={() => {
                   const num = parseFloat(editAmount);
                   if (isNaN(num) || num <= 0) {
-                    alert('Please enter a valid amount');
+                    showToast('Please enter a valid amount');
                     return;
                   }
                   handleConfirm(editingItem, num, editNote);

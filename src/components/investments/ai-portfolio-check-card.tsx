@@ -100,7 +100,9 @@ export function AIPortfolioCheckCard({
               <span className='text-gray-700 dark:text-gray-300 font-medium'>
                 {isFree
                   ? `Free Plan: ${remainingChecks ?? 0} of 2 monthly checks left`
-                  : 'Pro Plan: Unlimited Checks'}
+                  : plan === 'ELITE'
+                  ? 'Elite Plan: Priority Deep Diagnostics & Algorithmic Rebalancing'
+                  : 'Pro Plan: Unlimited Diagnostics'}
               </span>
             </p>
           </div>

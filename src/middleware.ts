@@ -17,11 +17,15 @@ export default auth((req) => {
     return NextResponse.next();
   }
 
-  const publicRoutes = ['/login'];
+  const publicRoutes = ['/login', '/demo'];
   const isPublic = publicRoutes.some((route) => pathname.startsWith(route));
 
-  // 1. Unauthenticated users -> Redirect to /login
+  // 1. Unauthenticated users -> Redirect to /demo/<path> if originating from demo, else /login
   if (!isPublic && !isLoggedIn) {
+    const referer = req.headers.get('referer');
+    if (referer && referer.includes('/demo')) {
+      return NextResponse.redirect(new URL(`/demo${pathname}`, req.url));
+    }
     return NextResponse.redirect(new URL('/login', req.url));
   }
 

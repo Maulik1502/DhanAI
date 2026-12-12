@@ -41,6 +41,8 @@ export function StandingInstructionsList({
   const [editAmount, setEditAmount] = useState('');
   const [editDueDay, setEditDueDay] = useState('1');
   const [editBankId, setEditBankId] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [modalError, setModalError] = useState('');
 
   const handleToggle = async (si: StandingInstruction) => {
     setLoadingId(si.id);
@@ -61,7 +63,6 @@ export function StandingInstructionsList({
   };
 
   const handleDelete = async (si: StandingInstruction) => {
-    if (!confirm(`Are you sure you want to stop/delete the standing instruction "${si.name}"?`)) return;
     setLoadingId(si.id);
     try {
       const res = await fetch(`/api/finances/standing-instructions?id=${si.id}&type=${si.type}`, {
@@ -70,18 +71,20 @@ export function StandingInstructionsList({
       if (res.ok && onUpdated) onUpdated();
     } catch {}
     setLoadingId(null);
+    setConfirmDeleteId(null);
   };
 
   const handleSaveRule = async () => {
     if (!editingSi) return;
+    setModalError('');
     const num = parseFloat(editAmount);
     if (isNaN(num) || num <= 0) {
-      alert('Please enter a valid amount');
+      setModalError('Please enter a valid amount');
       return;
     }
     const day = parseInt(editDueDay, 10);
     if (isNaN(day) || day < 1 || day > 31) {
-      alert('Please enter a valid day between 1 and 31');
+      setModalError('Please enter a valid day between 1 and 31');
       return;
     }
 
@@ -218,14 +221,32 @@ export function StandingInstructionsList({
                 <Edit2 className='h-3.5 w-3.5' />
               </button>
 
-              <button
-                onClick={() => handleDelete(si)}
-                disabled={isBusy}
-                className='p-2 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50'
-                title='Delete / Stop SI'
-              >
-                <Trash2 className='h-3.5 w-3.5' />
-              </button>
+              {confirmDeleteId === si.id ? (
+                <div className='flex items-center gap-1.5 bg-rose-50 dark:bg-rose-950/80 p-1 rounded-lg border border-rose-200 dark:border-rose-900 animate-in fade-in duration-150'>
+                  <span className='text-[10px] font-bold text-rose-700 dark:text-rose-300 px-1'>Delete?</span>
+                  <button
+                    onClick={() => handleDelete(si)}
+                    className='px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-500'
+                  >
+                    Yes
+                  </button>
+                  <button
+                    onClick={() => setConfirmDeleteId(null)}
+                    className='px-2 py-0.5 rounded-md bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-[10px] font-medium hover:bg-gray-300'
+                  >
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmDeleteId(si.id)}
+                  disabled={isBusy}
+                  className='p-2 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all'
+                  title='Delete / Stop SI'
+                >
+                  <Trash2 className='h-3.5 w-3.5' />
+                </button>
+              )}
             </div>
           </div>
         );
@@ -307,6 +328,11 @@ export function StandingInstructionsList({
                   ))}
                 </select>
               </div>
+              {modalError && (
+                <div className='p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-xs text-rose-600 dark:text-rose-400 font-medium'>
+                  {modalError}
+                </div>
+              )}
             </div>
 
             <div className='pt-2 flex items-center justify-end gap-2 border-t border-gray-100 dark:border-gray-800'>

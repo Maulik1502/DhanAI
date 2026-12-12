@@ -27,6 +27,8 @@ export default async function AdminAuditPage({
     whereClause.action = { contains: 'LOGIN' };
   } else if (filter === 'ACCESS') {
     whereClause.action = { contains: 'ACCESS' };
+  } else if (filter === 'AI_LOGS') {
+    whereClause.action = { startsWith: 'AI_' };
   } else if (filter === 'MUTATION') {
     whereClause.OR = [
       { action: { startsWith: 'CREATE_' } },
@@ -69,22 +71,22 @@ export default async function AdminAuditPage({
       <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
         <div>
           <div className='flex items-center gap-2'>
-            <span className='rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[10px] font-bold px-2.5 py-0.5 flex items-center gap-1'>
-              <Shield className='h-3 w-3' /> SECURITY AUDIT LOGS
+            <span className='rounded-full bg-purple-950/80 text-purple-300 border border-purple-500/30 text-[10px] font-extrabold px-3 py-0.5 inline-flex items-center gap-1.5 uppercase tracking-wider'>
+              <Shield className='h-3 w-3 text-purple-400' /> REGULATORY COMPLIANCE AUDIT
             </span>
           </div>
-          <h1 className='text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight mt-1'>
-            System Activity Audit Trail ({totalCount})
+          <h1 className='text-2xl sm:text-3xl font-black text-white tracking-tight mt-1.5'>
+            System Activity & Regulatory Audit Trail ({totalCount})
           </h1>
-          <p className='text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5'>
-            Immutable audit records for user actions, API calls, and administrative mutations
+          <p className='text-xs sm:text-sm text-gray-400 mt-1 max-w-3xl'>
+            Immutable audit records for DPDP Act 2023, SEBI educational guardrails, administrative mutations, and API transactions.
           </p>
         </div>
 
         <a
           href={`/api/admin/audit/export?filter=${filter}${query ? `&q=${encodeURIComponent(query)}` : ''}`}
           download
-          className='inline-flex items-center gap-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white px-3.5 py-2 text-xs font-bold shadow-md shadow-purple-500/20 transition-all self-start sm:self-auto'
+          className='inline-flex items-center gap-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 text-xs font-bold shadow-lg shadow-purple-900/30 transition-all self-start sm:self-auto'
           title='Export audit logs as CSV'
         >
           <Download className='h-3.5 w-3.5' />
@@ -92,23 +94,24 @@ export default async function AdminAuditPage({
         </a>
       </div>
 
-      <div className='glass-card border border-gray-200/80 dark:border-gray-800/80 shadow-xs rounded-2xl overflow-hidden'>
-        <div className='p-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/50 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3'>
+      <div className='rounded-2xl border border-slate-800 bg-slate-900/90 shadow-sm overflow-hidden'>
+        <div className='p-4 border-b border-slate-800 bg-slate-950/60 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3'>
           <div className='flex flex-wrap items-center gap-2'>
             {[
-              { id: 'ALL', label: 'All Events' },
-              { id: 'ADMIN', label: 'Admin Security (MFA/Auth)' },
+              { id: 'ALL', label: 'All Records' },
+              { id: 'ADMIN', label: 'Admin Security & MFA' },
               { id: 'ACCESS', label: 'Access Rights' },
-              { id: 'AUTH', label: 'Logins' },
-              { id: 'MUTATION', label: 'Mutations' },
+              { id: 'AUTH', label: 'Logins & Sessions' },
+              { id: 'MUTATION', label: 'Data Mutations' },
+              { id: 'AI_LOGS', label: 'AI Advisory' },
             ].map((f) => (
               <Link
                 key={f.id}
                 href={`/admin/audit?filter=${f.id}${query ? `&q=${encodeURIComponent(query)}` : ''}`}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   filter === f.id
-                    ? 'bg-purple-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-900/30'
+                    : 'bg-slate-900 border border-slate-800 text-gray-400 hover:text-white hover:bg-slate-800'
                 }`}
               >
                 {f.label}

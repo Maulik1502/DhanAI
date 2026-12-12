@@ -19,16 +19,9 @@ function decorateGoal<T extends { targetAmount: number; currentAmount: number; m
   return { ...goal, progressPct, onTrack: progressPct + 10 >= expectedProgress };
 }
 
-import { isDemoUser, getDemoData } from '@/lib/demo-data';
-
 export async function GET() {
   const auth = await requireUserId();
   if ('error' in auth) return auth.error;
-
-  if (isDemoUser(auth.userId)) {
-    const goals = getDemoData().goals.map((g: any) => decorateGoal({ ...g, deadline: new Date(g.deadline) }));
-    return ok(goals);
-  }
 
   const goals = await db.goal.findMany({ where: { userId: auth.userId, status: { not: 'CANCELLED' } }, orderBy: { deadline: 'asc' } });
   return ok(goals.map(decorateGoal));

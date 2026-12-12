@@ -93,6 +93,7 @@ export function AdminCreditManager({
   const [grantAmount, setGrantAmount] = useState<string>('5');
   const [grantReason, setGrantReason] = useState<string>('Special incentive bonus');
   const [isSubmittingGrant, setIsSubmittingGrant] = useState(false);
+  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
 
   // Tab 6: Ledger
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -359,7 +360,6 @@ export function AdminCreditManager({
   // Delete Group
   const handleDeleteGroup = async (groupId: string, name: string) => {
     if (!canDelete) return;
-    if (!confirm(`Are you sure you want to delete the group "${name}"?`)) return;
 
     try {
       const res = await fetch(`/api/admin/credits/groups/${groupId}`, { method: 'DELETE' });
@@ -959,6 +959,7 @@ export function AdminCreditManager({
                       <input
                         type='text'
                         value={overrideNotes}
+                        maxLength={500}
                         placeholder='e.g. Priority beta investor'
                         disabled={!canEdit}
                         onChange={(e) => setOverrideNotes(e.target.value)}
@@ -1025,6 +1026,7 @@ export function AdminCreditManager({
                       <input
                         type='text'
                         value={adjustReason}
+                        maxLength={500}
                         placeholder='e.g. Goodwill refund for query timeout'
                         disabled={!canEdit}
                         onChange={(e) => setAdjustReason(e.target.value)}
@@ -1132,13 +1134,36 @@ export function AdminCreditManager({
                     </button>
 
                     {canDelete && (
-                      <button
-                        type='button'
-                        onClick={() => handleDeleteGroup(g.id, g.name)}
-                        className='text-slate-500 hover:text-rose-400 p-1 transition-colors'
-                      >
-                        <Trash2 className='h-3.5 w-3.5' />
-                      </button>
+                      confirmDeleteGroupId === g.id ? (
+                        <div className='flex items-center gap-1.5 bg-rose-950/60 p-0.5 px-1.5 rounded-lg border border-rose-800'>
+                          <button
+                            type='button'
+                            onClick={() => {
+                              setConfirmDeleteGroupId(null);
+                              handleDeleteGroup(g.id, g.name);
+                            }}
+                            className='text-[10px] font-bold text-rose-400 hover:text-rose-300'
+                          >
+                            Del?
+                          </button>
+                          <button
+                            type='button'
+                            onClick={() => setConfirmDeleteGroupId(null)}
+                            className='text-[10px] text-slate-400 hover:text-slate-300'
+                          >
+                            &times;
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type='button'
+                          onClick={() => setConfirmDeleteGroupId(g.id)}
+                          className='text-slate-500 hover:text-rose-400 p-1 transition-colors'
+                          title='Delete group'
+                        >
+                          <Trash2 className='h-3.5 w-3.5' />
+                        </button>
+                      )
                     )}
                   </div>
                 ))}
@@ -1336,6 +1361,7 @@ export function AdminCreditManager({
                 <input
                   type='text'
                   value={grantReason}
+                  maxLength={500}
                   placeholder='e.g. Festival campaign bonus, early adopter incentive'
                   onChange={(e) => setGrantReason(e.target.value)}
                   className='w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-white focus:border-purple-500 focus:outline-none'

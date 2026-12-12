@@ -126,6 +126,31 @@ export function AdminMonetizationManager({
     e.preventDefault();
     if (!editingModule || !canEdit) return;
 
+    if (!editingModule.partnerName?.trim()) {
+      showToast('Partner Name is required', 'error');
+      return;
+    }
+
+    if (!editingModule.bannerHeadline?.trim()) {
+      showToast('Banner Headline is required', 'error');
+      return;
+    }
+
+    if (editingModule.partnerUrl?.trim() && !/^https?:\/\//i.test(editingModule.partnerUrl.trim())) {
+      showToast('Partner Redirect URL must begin with http:// or https://', 'error');
+      return;
+    }
+
+    if (editingModule.minUserThreshold < 0) {
+      showToast('User Milestone Threshold cannot be negative', 'error');
+      return;
+    }
+
+    if (editingModule.rolloutPercentage < 0 || editingModule.rolloutPercentage > 100) {
+      showToast('Canary Rollout percentage must be between 0% and 100%', 'error');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const res = await fetch(`/api/admin/monetization/${editingModule.key}`, {
@@ -662,6 +687,7 @@ export function AdminMonetizationManager({
                 </label>
                 <input
                   type='url'
+                  placeholder='https://partner.com/dhanai-lead'
                   value={editingModule.partnerUrl || ''}
                   onChange={(e) =>
                     setEditingModule({ ...editingModule, partnerUrl: e.target.value })
@@ -672,9 +698,14 @@ export function AdminMonetizationManager({
 
               {/* Consumer Banner Copy */}
               <div>
-                <label className='block text-xs font-semibold text-gray-300 mb-1'>Badge Highlight</label>
+                <div className='flex items-center justify-between mb-1'>
+                  <label className='text-xs font-semibold text-gray-300'>Badge Highlight</label>
+                  <span className='text-[10px] text-gray-500'>{(editingModule.badgeText || '').length}/60</span>
+                </div>
                 <input
                   type='text'
+                  maxLength={60}
+                  placeholder='e.g., INSTANT CASHBACK, ZERO BROKERAGE'
                   value={editingModule.badgeText || ''}
                   onChange={(e) =>
                     setEditingModule({ ...editingModule, badgeText: e.target.value })
@@ -684,21 +715,32 @@ export function AdminMonetizationManager({
               </div>
 
               <div>
-                <label className='block text-xs font-semibold text-gray-300 mb-1'>Headline</label>
+                <div className='flex items-center justify-between mb-1'>
+                  <label className='text-xs font-semibold text-gray-300'>Headline *</label>
+                  <span className='text-[10px] text-gray-500'>{(editingModule.bannerHeadline || '').length}/120</span>
+                </div>
                 <input
                   type='text'
+                  maxLength={120}
+                  placeholder='Compelling value proposition for user dashboard banner'
                   value={editingModule.bannerHeadline || ''}
                   onChange={(e) =>
                     setEditingModule({ ...editingModule, bannerHeadline: e.target.value })
                   }
                   className='w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm'
+                  required
                 />
               </div>
 
               <div>
-                <label className='block text-xs font-semibold text-gray-300 mb-1'>Subtext</label>
+                <div className='flex items-center justify-between mb-1'>
+                  <label className='text-xs font-semibold text-gray-300'>Subtext</label>
+                  <span className='text-[10px] text-gray-500'>{(editingModule.bannerSubtext || '').length}/300</span>
+                </div>
                 <textarea
                   rows={2}
+                  maxLength={300}
+                  placeholder='Explaining how this partner tool accelerates wealth or saves taxes...'
                   value={editingModule.bannerSubtext || ''}
                   onChange={(e) =>
                     setEditingModule({ ...editingModule, bannerSubtext: e.target.value })

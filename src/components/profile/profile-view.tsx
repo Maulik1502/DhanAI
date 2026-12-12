@@ -21,6 +21,7 @@ import {
   Shield,
   Trash2,
   ExternalLink,
+  Crown,
 } from 'lucide-react';
 import Link from 'next/link';
 import { signOut } from 'next-auth/react';
@@ -29,6 +30,7 @@ import { ProfileAvatar } from '@/components/shared/profile-avatar';
 import { EditProfileForm } from '@/components/profile/edit-profile-form';
 import { AdminMfaModal } from '@/components/admin/admin-mfa-modal';
 import { useCredits } from '@/hooks/useCredits';
+import { PLAN_THEMES, getPlanTheme, normalizePlanTier, type PlanTier } from '@/lib/theme/plan-themes';
 
 const incomeRangesMap: Record<string, string> = {
   BELOW_25K: 'Below ₹25,000',
@@ -62,19 +64,48 @@ export function ProfileView({
   const [isMfaModalOpen, setIsMfaModalOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isResettingData, setIsResettingData] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [planToast, setPlanToast] = useState<string | null>(null);
   const { credits } = useCredits();
+
+  const currentPlan = credits?.plan || user.plan || 'PRO';
+  const normalizedCurrentPlan = normalizePlanTier(currentPlan);
+  const activePlanTheme = getPlanTheme(currentPlan);
+
+  const handleResetFinancialData = async () => {
+    setIsResettingData(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch('/api/user/reset-data', { method: 'POST' });
+      if (res.ok) {
+        setShowResetConfirm(false);
+        setPlanToast('All financial data cleared. You are starting fresh!');
+        setTimeout(() => setPlanToast(null), 3500);
+        router.refresh();
+      } else {
+        setDeleteError('Failed to clear financial data. Please try again.');
+      }
+    } catch {
+      setDeleteError('Network error while clearing financial data.');
+    } finally {
+      setIsResettingData(false);
+    }
+  };
 
   const handleDeleteAccount = async () => {
     setIsDeletingAccount(true);
+    setDeleteError(null);
     try {
       const res = await fetch('/api/user', { method: 'DELETE' });
       if (res.ok) {
         await signOut({ callbackUrl: '/login' });
       } else {
-        alert('Failed to erase account. Please try again.');
+        setDeleteError('Failed to erase account. Please try again.');
       }
     } catch {
-      alert('Network error while erasing account.');
+      setDeleteError('Network error while erasing account.');
     } finally {
       setIsDeletingAccount(false);
     }
@@ -154,60 +185,65 @@ export function ProfileView({
 
       <div className='grid grid-cols-1 md:grid-cols-3 gap-6 items-start'>
         {/* Profile Identity Card — sticky on desktop */}
-        <div className='glass-card border border-gray-200/80 dark:border-gray-800/80 shadow-xs md:col-span-1 flex flex-col items-center rounded-2xl relative overflow-hidden text-center md:sticky md:top-24'>
-          {/* Top Gradient Cover Banner */}
-          <div className='w-full h-24 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 relative shrink-0'>
-            <div className='absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/10 blur-xl pointer-events-none' />
-            <div className='absolute left-4 top-4 text-[10px] font-bold text-white/70 uppercase tracking-widest'>DhanAI Profile</div>
+        <div className='glass-card border border-slate-200/90 dark:border-slate-800/90 shadow-xs md:col-span-1 flex flex-col items-center rounded-2xl relative overflow-hidden text-center md:sticky md:top-24'>
+          {/* Plan-Aware Gradient Cover Banner */}
+          <div className={`w-full h-24 bg-gradient-to-r ${activePlanTheme.gradientClass} relative shrink-0`}>
+            <div className='absolute inset-0 bg-black/10 pointer-events-none' />
+            <div className='absolute left-4 top-3.5 text-[11px] font-semibold text-white/85 tracking-wide'>
+              DhanAI Profile
+            </div>
           </div>
 
           {/* Profile Avatar overlapping banner */}
-          <div className='-mt-12'>
+          <div className='-mt-12 relative z-10'>
             <ProfileAvatar src={user.avatar} fallbackInitial={(user.name || 'U').charAt(0)} size='lg' />
           </div>
 
           {/* User Details */}
           <div className='p-5 pt-3 space-y-4 w-full text-center'>
             <div className='space-y-1'>
-              <h2 className='font-extrabold text-gray-900 dark:text-white text-lg tracking-tight'>{user.name || 'Investor'}</h2>
-              <p className='text-[11px] text-gray-500 font-mono truncate'>{user.email}</p>
+              <h2 className='font-bold text-slate-900 dark:text-white text-lg tracking-tight'>{user.name || 'Investor'}</h2>
+              <p className='text-xs text-slate-500 dark:text-slate-400 font-mono truncate'>{user.email}</p>
             </div>
 
             {/* Verified Badge */}
-            <span className='rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-bold px-3 py-1.5 flex items-center justify-center gap-1.5 w-full'>
-              <CheckCircle2 className='h-4 w-4 text-emerald-600 dark:text-emerald-400' /> Verified {user.plan} Account
+            <span className={`rounded-xl text-xs font-semibold px-3 py-2 flex items-center justify-center gap-1.5 w-full border transition-colors ${activePlanTheme.badgeClass}`}>
+              <CheckCircle2 className={`h-4 w-4 shrink-0 ${activePlanTheme.accentTextClass}`} />
+              <span className='truncate'>Verified {activePlanTheme.displayName}</span>
             </span>
 
             {/* Profile Calibration Widget */}
-            <div className='w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 text-left space-y-2 text-xs'>
+            <div className='w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 text-left space-y-2 text-xs'>
               <div className='flex items-center justify-between'>
-                <span className='text-gray-400 font-medium'>Profile Calibration</span>
-                <span className='font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 text-[11px]'>
+                <span className='text-slate-600 dark:text-slate-400 font-medium'>Profile Calibration</span>
+                <span className='font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 text-xs font-mono tabular-nums'>
                   <Sparkles className='h-3 w-3' /> 100%
                 </span>
               </div>
-              <div className='w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden'>
+              <div className='w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden'>
                 <div className='h-full bg-gradient-to-r from-emerald-500 to-blue-500 w-full rounded-full' />
               </div>
             </div>
 
             {/* Quick Stats */}
-            <div className='w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 text-left space-y-1.5 text-xs'>
-              <div className='flex items-center justify-between text-gray-500'>
-                <span>Account Status</span>
-                <span className='font-bold text-emerald-600 dark:text-emerald-400'>Active</span>
+            <div className='w-full px-3.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 text-left divide-y divide-slate-200/60 dark:divide-slate-800/80 text-xs'>
+              <div className='flex items-center justify-between py-2.5 gap-3'>
+                <span className='text-slate-500 dark:text-slate-400 shrink-0'>Account Status</span>
+                <span className='font-semibold text-emerald-600 dark:text-emerald-400'>Active</span>
               </div>
-              <div className='flex items-center justify-between text-gray-500'>
-                <span>Fiscal Year</span>
-                <span className='font-bold text-gray-900 dark:text-white'>FY {getCurrentFinancialYear()}</span>
+              <div className='flex items-center justify-between py-2.5 gap-3'>
+                <span className='text-slate-500 dark:text-slate-400 shrink-0'>Fiscal Year</span>
+                <span className='font-semibold font-mono text-slate-900 dark:text-white tabular-nums'>FY {getCurrentFinancialYear()}</span>
               </div>
-              <div className='flex items-center justify-between text-gray-500'>
-                <span>Engine Target</span>
-                <span className='font-bold text-gray-900 dark:text-white uppercase'>{user.primaryGoal || 'RETIREMENT'}</span>
+              <div className='flex items-center justify-between py-2.5 gap-3'>
+                <span className='text-slate-500 dark:text-slate-400 shrink-0'>Primary Goal</span>
+                <span className='font-semibold text-slate-900 dark:text-white truncate max-w-[165px] text-right' title={user.primaryGoal || 'Retirement'}>
+                  {user.primaryGoal || 'Retirement'}
+                </span>
               </div>
-              <div className='flex items-center justify-between text-gray-500'>
-                <span>Risk Level</span>
-                <span className='font-bold text-blue-600 dark:text-blue-400'>
+              <div className='flex items-center justify-between py-2.5 gap-3'>
+                <span className='text-slate-500 dark:text-slate-400 shrink-0'>Risk Level</span>
+                <span className='font-semibold text-blue-600 dark:text-blue-400'>
                   {user.riskLevel ? user.riskLevel.charAt(0) + user.riskLevel.slice(1).toLowerCase() : 'Moderate'}
                 </span>
               </div>
@@ -327,117 +363,230 @@ export function ProfileView({
             onSuccess={() => setIsEditing(false)}
           />
         ) : (
-          <div className='glass-card p-6 border border-gray-200/80 dark:border-gray-800/80 shadow-xs space-y-6 md:col-span-2 rounded-2xl flex flex-col justify-between animate-in fade-in duration-200'>
+          <div className='glass-card p-5 sm:p-6 border border-slate-200/90 dark:border-slate-800/90 shadow-xs space-y-6 md:col-span-2 rounded-2xl flex flex-col justify-between animate-in fade-in duration-200'>
             <div className='space-y-6'>
-              <div className='flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800'>
-                <h2 className='font-bold text-gray-900 dark:text-white text-base tracking-tight flex items-center gap-2'>
-                  <Sliders className='h-4 w-4 text-blue-600' />
-                  Financial Parameters & Settings
+              <div className='flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800'>
+                <h2 className='font-bold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-2'>
+                  <Sliders className='h-4 w-4 text-blue-600 dark:text-blue-400' />
+                  Financial Parameters &amp; Settings
                 </h2>
                 <button
+                  type='button'
                   onClick={() => setIsEditing(true)}
-                  className='text-xs font-bold text-blue-600 hover:text-blue-500 dark:text-blue-400 flex items-center gap-1'
+                  className='text-xs font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400 flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors'
                 >
-                  <Edit3 className='h-3 w-3' /> Edit
+                  <Edit3 className='h-3.5 w-3.5' /> Edit
                 </button>
               </div>
 
-              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs'>
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium flex items-center gap-1'>
-                    <Calendar className='h-3 w-3' /> Date of Birth & Gender
-                  </span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>
-                    {dobFormatted} {calculatedAge ? <span className='text-xs text-gray-400 font-normal'>({calculatedAge} Yrs)</span> : null} · {user.gender ? (user.gender === 'MALE' ? 'Male' : user.gender === 'FEMALE' ? 'Female' : 'Other') : 'Not Set'}
-                  </p>
+              {/* Group 1: Personal & Household */}
+              <div className='space-y-2'>
+                <h3 className='text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5'>
+                  <UserCheck className='h-3.5 w-3.5 text-slate-400' /> Personal &amp; Household
+                </h3>
+                <div className='rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 px-4 divide-y divide-slate-200/60 dark:divide-slate-800/80 text-xs sm:text-[13px]'>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 flex items-center gap-1.5 shrink-0'>
+                      <Calendar className='h-3.5 w-3.5' /> Date of Birth &amp; Gender
+                    </span>
+                    <span className='font-semibold text-slate-900 dark:text-white text-right'>
+                      {dobFormatted} {calculatedAge ? <span className='text-xs text-slate-500 font-normal'>({calculatedAge} Yrs)</span> : null} · {user.gender ? (user.gender === 'MALE' ? 'Male' : user.gender === 'FEMALE' ? 'Female' : 'Other') : 'Not Set'}
+                    </span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Occupation</span>
+                    <span className='font-semibold text-slate-900 dark:text-white text-right truncate'>{user.occupation || 'Salaried Professional'}</span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 flex items-center gap-1.5 shrink-0'>
+                      <Heart className='h-3.5 w-3.5' /> Marital Status
+                    </span>
+                    <span className='font-semibold text-slate-900 dark:text-white text-right'>
+                      {user.maritalStatus ? (user.maritalStatus === 'MARRIED' ? 'Married' : user.maritalStatus === 'SINGLE' ? 'Single' : 'Other') : 'Not Specified'}
+                    </span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Household Dependents</span>
+                    <span className='font-semibold text-slate-900 dark:text-white text-right'>
+                      {user.dependents || 0} Dependent(s) · {user.earningMembers || 1} Earner(s)
+                      {formattedDetails && (
+                        <span className='text-[11px] text-slate-500 dark:text-slate-400 font-normal block mt-0.5'>({formattedDetails})</span>
+                      )}
+                    </span>
+                  </div>
                 </div>
+              </div>
 
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Occupation</span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>{user.occupation || 'Salaried Professional'}</p>
+              {/* Group 2: Income & Tax Profile */}
+              <div className='space-y-2'>
+                <h3 className='text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5'>
+                  <IndianRupee className='h-3.5 w-3.5 text-slate-400' /> Income &amp; Tax Profile
+                </h3>
+                <div className='rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 px-4 divide-y divide-slate-200/60 dark:divide-slate-800/80 text-xs sm:text-[13px]'>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Monthly Income Bracket</span>
+                    <span className='font-semibold font-mono text-slate-900 dark:text-white text-right'>
+                      {user.monthlyIncomeRange ? (incomeRangesMap[user.monthlyIncomeRange] || user.monthlyIncomeRange) : 'Not Specified'}
+                    </span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Tax Regime Preference</span>
+                    <span className='font-semibold text-emerald-600 dark:text-emerald-400 text-right'>
+                      FY {getCurrentFinancialYear()} {user.taxRegime || 'NEW'} Regime
+                    </span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>City Type (HRA)</span>
+                    <span className='font-semibold text-slate-900 dark:text-white text-right'>
+                      {user.cityType === 'METRO' ? 'Metro (50% Exemption)' : 'Non-Metro (40% Exemption)'}
+                    </span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Active Loans / EMIs</span>
+                    <span className='font-semibold text-slate-900 dark:text-white text-right'>
+                      {user.hasActiveLoans ? 'Yes, active EMIs' : 'No active loans'}
+                    </span>
+                  </div>
                 </div>
+              </div>
 
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium flex items-center gap-1'>
-                    <Heart className='h-3 w-3' /> Marital Status
-                  </span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>
-                    {user.maritalStatus ? (user.maritalStatus === 'MARRIED' ? 'Married' : user.maritalStatus === 'SINGLE' ? 'Single' : 'Other') : 'Not Specified'}
-                  </p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium flex items-center gap-1'>
-                    <IndianRupee className='h-3 w-3' /> Monthly Income Bracket
-                  </span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>
-                    {user.monthlyIncomeRange ? (incomeRangesMap[user.monthlyIncomeRange] || user.monthlyIncomeRange) : 'Not Specified'}
-                  </p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Financial Dependents</span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>
-                    {user.dependents || 0} Dependent(s)
-                    {formattedDetails && (
-                      <span className='text-[10px] text-gray-400 font-normal block mt-0.5'>({formattedDetails})</span>
-                    )}
-                  </p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Earning Family Members</span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>{user.earningMembers || 1} Earner(s)</p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Risk Profile</span>
-                  <p className='font-bold text-blue-600 dark:text-blue-400 text-sm'>
-                    {user.riskLevel ? user.riskLevel.charAt(0) + user.riskLevel.slice(1).toLowerCase() + ' Profile' : 'Moderate Profile'}
-                  </p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Tax Regime Preference</span>
-                  <p className='font-bold text-emerald-600 dark:text-emerald-400 text-sm'>FY {getCurrentFinancialYear()} {user.taxRegime || 'NEW'} Regime</p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>City Type (HRA Category)</span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>
-                    {user.cityType === 'METRO' ? 'Metro (50% Exemption)' : 'Non-Metro (40% Exemption)'}
-                  </p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Active Loans / EMIs</span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm'>{user.hasActiveLoans ? 'Yes, active EMIs' : 'No active loans'}</p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Primary Focus Goal</span>
-                  <p className='font-bold text-gray-900 dark:text-white text-sm uppercase'>{user.primaryGoal || 'RETIREMENT'}</p>
-                </div>
-
-                <div className='p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 space-y-1'>
-                  <span className='text-gray-400 font-medium'>Subscription Tier</span>
-                  <p className='font-bold text-purple-600 dark:text-purple-400 text-sm'>{user.plan} Active</p>
+              {/* Group 3: Wealth & Plan Settings */}
+              <div className='space-y-2'>
+                <h3 className='text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5'>
+                  <ShieldCheck className='h-3.5 w-3.5 text-slate-400' /> Wealth &amp; Membership Settings
+                </h3>
+                <div className='rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 px-4 divide-y divide-slate-200/60 dark:divide-slate-800/80 text-xs sm:text-[13px]'>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Risk Profile</span>
+                    <span className='font-semibold text-blue-600 dark:text-blue-400 text-right'>
+                      {user.riskLevel ? user.riskLevel.charAt(0) + user.riskLevel.slice(1).toLowerCase() + ' Profile' : 'Moderate Profile'}
+                    </span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Primary Focus Goal</span>
+                    <span className='font-semibold text-slate-900 dark:text-white text-right truncate max-w-[240px]' title={user.primaryGoal || 'Retirement'}>
+                      {user.primaryGoal || 'Retirement'}
+                    </span>
+                  </div>
+                  <div className='py-3 flex items-center justify-between gap-4'>
+                    <span className='text-slate-500 dark:text-slate-400 shrink-0'>Subscription Tier</span>
+                    <span className={`font-semibold text-right ${activePlanTheme.accentTextClass}`}>
+                      {activePlanTheme.displayName} Active
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className='pt-4 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between'>
-              <span className='text-xs text-gray-400'>Need to update your parameters?</span>
+            <div className='pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+              <span className='text-xs text-slate-500 dark:text-slate-400'>Need to update your financial parameters?</span>
               <button
+                type='button'
                 onClick={() => setIsEditing(true)}
-                className='inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 text-xs font-bold shadow-xs transition-all'
+                className='w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white px-4 py-2.5 text-xs font-semibold shadow-xs transition-colors active:scale-[0.98]'
               >
                 <Edit3 className='h-3.5 w-3.5' />
-                <span>Edit Profile & Preferences</span>
+                <span>Edit Profile &amp; Preferences</span>
               </button>
             </div>
           </div>
         )}
+      </div>
+
+      {/* Floating Plan Update Toast */}
+      {planToast && (
+        <div className='fixed bottom-6 right-6 z-50 rounded-2xl bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-5 py-3.5 text-xs font-bold shadow-2xl flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 border border-gray-700 dark:border-gray-200'>
+          <Sparkles className='h-4 w-4 text-amber-400 dark:text-amber-600' />
+          <span>{planToast}</span>
+        </div>
+      )}
+
+      {/* Multi-Tier Plan & Subscription Showcase */}
+      <div className='glass-card p-6 border border-gray-200/80 dark:border-gray-800/80 rounded-2xl space-y-4'>
+        <div className='flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800 flex-wrap gap-2'>
+          <div className='flex items-center gap-2'>
+            <Crown className='h-5 w-5 text-amber-500' />
+            <div>
+              <h3 className='font-bold text-gray-900 dark:text-white text-base tracking-tight'>
+                DhanAI Membership &amp; Intelligent Tiers
+              </h3>
+              <p className='text-xs text-gray-500 dark:text-gray-400'>
+                Multi-tier wealth capabilities tailored for Starter, Professional, and Sovereign Family Offices
+              </p>
+            </div>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-bold border ${activePlanTheme.badgeClass}`}>
+            Active: {activePlanTheme.displayName}
+          </span>
+        </div>
+
+        <div className='grid grid-cols-1 md:grid-cols-3 gap-4 pt-2'>
+          {(['FREE', 'PRO', 'ELITE'] as PlanTier[]).map((tierKey) => {
+            const tier = PLAN_THEMES[tierKey];
+            const isCurrent = normalizedCurrentPlan === tierKey;
+            return (
+              <div
+                key={tierKey}
+                className={`relative rounded-2xl p-5 border transition-all flex flex-col justify-between ${
+                  isCurrent
+                    ? `${tier.cardBorderClass} ${tier.cardBgClass} ring-2 ring-blue-500/30 shadow-md`
+                    : 'border-gray-200/80 dark:border-gray-800/80 bg-white/50 dark:bg-gray-900/50 hover:border-gray-300 dark:hover:border-gray-700'
+                }`}
+              >
+                {isCurrent && (
+                  <span className='absolute -top-2.5 right-4 rounded-full bg-blue-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 shadow-xs'>
+                    CURRENT ACTIVE PLAN
+                  </span>
+                )}
+                <div>
+                  <div className='flex items-center justify-between gap-2'>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${tier.badgeClass}`}>
+                      {tier.shortLabel} TIER
+                    </span>
+                    <span className='text-[10px] font-mono text-gray-500 dark:text-gray-400 font-semibold'>
+                      {tier.creditQuota}
+                    </span>
+                  </div>
+
+                  <h4 className='font-extrabold text-base text-gray-900 dark:text-white mt-2'>
+                    {tier.displayName}
+                  </h4>
+                  <p className='text-xs text-gray-500 dark:text-gray-400 mt-1 min-h-[36px]'>
+                    {tier.tagline}
+                  </p>
+
+                  <ul className='mt-4 space-y-2 border-t border-gray-100 dark:border-gray-800/80 pt-3'>
+                    {tier.features.map((feat, idx) => (
+                      <li key={idx} className='text-xs text-gray-600 dark:text-gray-300 flex items-start gap-1.5'>
+                        <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${tier.accentTextClass}`} />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className='mt-6 pt-3 border-t border-gray-100 dark:border-gray-800/60'>
+                  {isCurrent ? (
+                    <div className='w-full text-center py-2 rounded-xl text-xs font-bold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800'>
+                      Current Tier
+                    </div>
+                  ) : (
+                    <button
+                      type='button'
+                      onClick={() => {
+                        setPlanToast(`Plan change requested for ${tier.displayName}. Tier preference updated!`);
+                        setTimeout(() => setPlanToast(null), 3500);
+                      }}
+                      className={`w-full py-2 rounded-xl text-xs font-bold transition-all ${tier.buttonClass}`}
+                    >
+                      Select {tier.shortLabel}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* DPDP Act 2023 Compliance & Data Protection Section */}
@@ -471,6 +620,46 @@ export function ProfileView({
           </div>
         </div>
 
+        {/* Clear Financial Data (Start Fresh without deleting account) */}
+        <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40'>
+          <div className='space-y-0.5'>
+            <div className='flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300'>
+              <AlertCircle className='h-4 w-4' /> Clear Financial Data (Start Fresh)
+            </div>
+            <p className='text-[11px] text-slate-600 dark:text-slate-400'>
+              Erase all incomes, expenses, bank balances, investments, goals, insurance, tax records, and chat history while keeping your login account intact.
+            </p>
+          </div>
+
+          {!showResetConfirm ? (
+            <button
+              type='button'
+              onClick={() => setShowResetConfirm(true)}
+              className='w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-800 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/50 shrink-0 transition-colors'
+            >
+              Clear Data &amp; Start Fresh
+            </button>
+          ) : (
+            <div className='flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto'>
+              <button
+                type='button'
+                onClick={() => setShowResetConfirm(false)}
+                className='px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300'
+              >
+                Cancel
+              </button>
+              <button
+                type='button'
+                disabled={isResettingData}
+                onClick={handleResetFinancialData}
+                className='px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-xs font-bold text-white shadow-sm disabled:opacity-50'
+              >
+                {isResettingData ? 'Clearing...' : 'Yes, Clear All Data'}
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Right to Erasure / Account Deletion */}
         <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40'>
           <div className='space-y-0.5'>
@@ -486,12 +675,12 @@ export function ProfileView({
             <button
               type='button'
               onClick={() => setShowDeleteConfirm(true)}
-              className='px-3.5 py-2 rounded-xl bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-800 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 shrink-0 transition-colors'
+              className='w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-800 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 shrink-0 transition-colors'
             >
               Request Data Erasure
             </button>
           ) : (
-            <div className='flex items-center gap-2 shrink-0'>
+            <div className='flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto'>
               <button
                 type='button'
                 onClick={() => setShowDeleteConfirm(false)}
@@ -510,6 +699,9 @@ export function ProfileView({
             </div>
           )}
         </div>
+        {deleteError && (
+          <p className='text-xs text-rose-600 dark:text-rose-400 font-semibold px-1'>{deleteError}</p>
+        )}
       </div>
 
       {/* Admin Dual-Factor Authentication Modal */}

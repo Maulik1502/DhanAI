@@ -37,6 +37,8 @@ model User {
   plan             UserPlan  @default(FREE)
   role             UserRole  @default(USER)
   isAdminPanelUser Boolean   @default(false)
+  isSuspended      Boolean   @default(false)
+  lastActiveAt     DateTime?
 
   accounts      Account[]
   sessions      Session[]
@@ -57,6 +59,7 @@ model User {
   creditOverride     UserCreditOverride?
   creditGroupMembers CreditGroupMember[]
   monetizationActivities MonetizationActivityLog[]
+  aiUsageLogs            AIUsageLog[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -334,11 +337,13 @@ model Alert {
 }
 
 model ChatMessage {
-  id      String @id @default(cuid())
-  userId  String
-  role    String
-  content String @db.Text
-  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String  @id @default(cuid())
+  userId       String
+  role         String
+  content      String  @db.Text
+  providerUsed String?
+  tokens       Int?
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 
@@ -441,6 +446,9 @@ enum AdminModule {
   ACCESS_MGMT
   CREDIT_SYSTEM
   MONETIZATION
+  AI_ENGINE
+  SCHEDULER
+  SYSTEM_ALERTS
 }
 
 enum AdminAction {
@@ -647,6 +655,7 @@ model InsuranceDeal {
   approvedByEmail      String
   approvedAt           DateTime @default(now())
   sourceRequestId      String?
+  expiresAt            DateTime?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -856,3 +865,176 @@ model MonetizationActivityLog {
   @@index([moduleKey, createdAt])
   @@map("monetization_activity_logs")
 }
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PLATFORM OPERATIONS: SCHEDULED TASKS & AUTOMATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ScheduledTask {
+  id                String   @id @default(cuid())
+  key               String   @unique // "MONTHLY_CREDIT_TOPUP", "AI_HEALTH_CHECK", "MARKET_DATA_SYNC", "THRESHOLD_CHECK"
+  label             String
+  description       String   @db.Text
+  cronExpression    String   // e.g. "0 0 1 * *"
+  isEnabled         Boolean  @default(true)
+  lastRunAt         DateTime?
+  lastRunStatus     String?  // "SUCCESS" | "FAILED" | "RUNNING" | "SKIPPED"
+  lastRunDurationMs Int?
+  lastRunResult     String?  @db.Text
+  nextRunAt         DateTime?
+  runCount          Int      @default(0)
+  failCount         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  history           ScheduledTaskRunLog[]
+
+  @@map("scheduled_tasks")
+}
+
+model ScheduledTaskRunLog {
+  id          String   @id @default(cuid())
+  taskId      String
+  status      String   // "SUCCESS" | "FAILED" | "SKIPPED"
+  durationMs  Int
+  resultText  String?  @db.Text
+  triggeredBy String   @default("SYSTEM_CRON") // "SYSTEM_CRON" | "ADMIN_MANUAL"
+  createdAt   DateTime @default(now())
+
+  task        ScheduledTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([createdAt])
+  @@map("scheduled_task_run_logs")
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI ENGINE: USAGE TRACKING & COST CONTROL
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AIUsageLog {
+  id               String   @id @default(cuid())
+  userId           String
+  userEmail        String?
+  featureKey       String   // "AI_CHAT" | "AI_ANALYZE" | "AI_SUGGEST" | "INSURANCE_COPILOT" | "TAX_ADVISOR"
+  provider         String   // "gemini-2.5-flash", "claude-3-5-sonnet", "gpt-4o-mini"
+  modelName        String?
+  promptTokens     Int      @default(0)
+  responseTokens   Int      @default(0)
+  totalTokens      Int      @default(0)
+  latencyMs        Int      @default(0)
+  cached           Boolean  @default(false)
+  creditsCharged   Int      @default(0)
+  estimatedCostInr Float    @default(0)
+  success          Boolean  @default(true)
+  errorCode        String?
+  createdAt        DateTime @default(now())
+
+  user             User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([featureKey, createdAt])
+  @@index([userId, createdAt])
+  @@index([provider, createdAt])
+  @@index([createdAt])
+  @@map("ai_usage_logs")
+}
+
+model AIFeatureConfig {
+  id                String   @id @default(cuid())
+  key               String   @unique // "AI_CHAT", "AI_ANALYZE", "AI_SUGGEST", "INSURANCE_COPILOT", "TAX_ADVISOR"
+  label             String
+  description       String   @db.Text
+  isEnabled         Boolean  @default(true)
+  preferredProvider String?  // null = auto | "gemini" | "openai" | "anthropic"
+  modelOverride     String?
+  maxTokensPerCall  Int      @default(2000)
+  cacheEnabled      Boolean  @default(true)
+  cacheTtlSeconds   Int      @default(3600)
+  dailyCallLimit    Int      @default(0) // 0 = unlimited
+  monthlyCostCapInr Float    @default(0) // 0 = unlimited
+  alertThresholdInr Float    @default(0) // 0 = no alert
+  updatedBy         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("ai_feature_configs")
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GOVERNANCE: UNIVERSAL MAKER / CHECKER STAGING
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum StagingEntityType {
+  INSURANCE_DEAL
+  EMERGENCY_DEAL
+  MONETIZATION_CONFIG
+  CREDIT_PLAN_CONFIG
+  BONUS_GRANT
+  ADMIN_ACCESS_RIGHTS
+}
+
+enum StagingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  AUTO_APPROVED
+}
+
+model StagingRequest {
+  id               String            @id @default(cuid())
+  entityType       StagingEntityType
+  entityId         String?
+  action           String            // "CREATE" | "UPDATE" | "DELETE" | "PUBLISH"
+  proposedData     String            @db.Text
+  currentData      String?           @db.Text
+  diffSummary      String?           @db.Text
+  status           StagingStatus     @default(PENDING)
+  submittedBy      String
+  submittedByEmail String?
+  reviewedBy       String?
+  reviewedByEmail  String?
+  rejectionReason  String?           @db.Text
+  notes            String?           @db.Text
+  createdAt        DateTime          @default(now())
+  reviewedAt       DateTime?
+
+  @@index([entityType, status])
+  @@index([status, createdAt])
+  @@map("staging_requests")
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OPERATIONS: DEDICATED ADMIN ALERTS & NOTIFICATIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum AdminAlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+  SUCCESS
+}
+
+model AdminAlert {
+  id          String             @id @default(cuid())
+  type        String             // "MAKER_CHECKER_PENDING" | "SCHEDULED_TASK_FAILED" | "AI_COST_SPIKE" | "SECURITY_FAILED_MFA" | "USER_ERASURE_REQUEST" | "THRESHOLD_CROSSED"
+  severity    AdminAlertSeverity @default(INFO)
+  title       String
+  message     String             @db.Text
+  entityType  String?
+  entityId    String?
+  actionUrl   String?
+  isRead      Boolean            @default(false)
+  isDismissed Boolean            @default(false)
+  metadata    String?            @db.Text
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([isDismissed, isRead, createdAt])
+  @@index([severity, createdAt])
+  @@map("admin_alerts")
+}
+

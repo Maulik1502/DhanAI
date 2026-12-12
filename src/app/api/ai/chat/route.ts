@@ -2,15 +2,9 @@ import { db } from '@/lib/db';
 import { getAIAdvisorResponse } from '@/lib/ai/advisor';
 import { fail, ok, readJson, requireUserId } from '@/lib/api/responses';
 
-import { isDemoUser, getDemoData } from '@/lib/demo-data';
-
 export async function GET() {
   const auth = await requireUserId();
   if ('error' in auth) return auth.error;
-
-  if (isDemoUser(auth.userId)) {
-    return ok(getDemoData().aiChatDemo);
-  }
 
   const messages = await db.chatMessage.findMany({ where: { userId: auth.userId }, orderBy: { createdAt: 'asc' }, take: 50 });
   return ok(messages);
@@ -20,12 +14,15 @@ export async function POST(request: Request) {
   const auth = await requireUserId();
   if ('error' in auth) return auth.error;
 
-  if (isDemoUser(auth.userId)) {
+  // Feature Gate: Check if AI_CHAT is globally enabled in Admin Panel
+  const { getAIFeatureConfig, logAIUsage } = await import('@/lib/ai/usage-logger');
+  const aiConfig = await getAIFeatureConfig('AI_CHAT');
+  if (!aiConfig.isEnabled) {
     return ok({
-      id: 'demo-msg-' + Date.now(),
+      id: 'disabled-msg-' + Date.now(),
       role: 'assistant',
-      content: '🤖 [Demo Mode AI Copilot]: In product tour mode, I provide simulated financial advisory using static dummy data. To connect live AI models (Claude/OpenAI), sign in with Google!',
-      providerUsed: 'DEMO_STATIC_MOCK',
+      content: 'ℹ️ The AI Chat Copilot is temporarily paused by platform administrators for scheduled maintenance. You can still view your budgets, goals, and tax reports.',
+      providerUsed: 'SYSTEM_MAINTENANCE_FALLBACK',
       cached: true,
     });
   }
@@ -46,6 +43,8 @@ export async function POST(request: Request) {
       { status: 402 }
     );
   }
+
+  const callStartTime = Date.now();
 
   try {
     const body = await readJson<{ message?: string }>(request);
@@ -68,9 +67,47 @@ export async function POST(request: Request) {
       auth.userId
     );
 
-    const assistant = await db.chatMessage.create({ data: { userId: auth.userId, role: 'assistant', content: reply } });
+    const promptTokens = Math.round(message.length / 3.8);
+    const responseTokens = Math.round(reply.length / 3.8);
+    const totalTokens = promptTokens + responseTokens;
+    const latencyMs = Date.now() - callStartTime;
+
+    const assistant = await db.chatMessage.create({
+      data: {
+        userId: auth.userId,
+        role: 'assistant',
+        content: reply,
+        providerUsed: providerUsed || 'Multi-AI Fallback',
+        tokens: totalTokens,
+      },
+    });
+
+    // Asynchronously log usage to DB & trigger cost spike alerts if threshold reached
+    logAIUsage({
+      userId: auth.userId,
+      userEmail: user?.email,
+      featureKey: 'AI_CHAT',
+      provider: providerUsed || 'Multi-AI Engine',
+      promptTokens,
+      responseTokens,
+      totalTokens,
+      latencyMs,
+      cached: Boolean(cached),
+      creditsCharged: (gate as any).creditsDeducted || 1,
+      success: true,
+    }).catch(() => {});
+
     return ok({ ...assistant, providerUsed, cached });
-  } catch (error) {
+  } catch (error: any) {
+    logAIUsage({
+      userId: auth.userId,
+      featureKey: 'AI_CHAT',
+      provider: 'FAILED',
+      latencyMs: Date.now() - callStartTime,
+      success: false,
+      errorCode: error?.message || 'Chat generation error',
+    }).catch(() => {});
+
     return fail(error);
   }
 }

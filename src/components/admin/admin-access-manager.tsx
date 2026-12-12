@@ -100,6 +100,18 @@ const MODULE_LABELS: Record<AdminModule, { label: string; desc: string }> = {
     label: 'Partner Monetization & Feature Flags',
     desc: 'Configure 100% free user partner revenue streams, milestone thresholds, and lead tracking',
   },
+  [AdminModule.AI_ENGINE]: {
+    label: 'AI Usage & Cost Control',
+    desc: 'Monitor token expenditure, provider routing, and per-feature AI toggles',
+  },
+  [AdminModule.SCHEDULER]: {
+    label: 'Scheduled Tasks & Automation',
+    desc: 'Manage automated cron jobs, monthly top-ups, health checks, and task execution',
+  },
+  [AdminModule.SYSTEM_ALERTS]: {
+    label: 'Operational Alerts & Notifications',
+    desc: 'Review and acknowledge live operational alerts, cost spikes, and pending actions',
+  },
 };
 
 export function AdminAccessManager({
@@ -123,6 +135,7 @@ export function AdminAccessManager({
 
   // Edit Permissions Modal State
   const [editingAdminUser, setEditingAdminUser] = useState<AdminUserAccessItem | null>(null);
+  const [confirmingRevokeId, setConfirmingRevokeId] = useState<string | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -331,14 +344,7 @@ export function AdminAccessManager({
 
   // Revoke Admin Access entirely
   const handleRevokeAccess = async (adminItem: AdminUserAccessItem) => {
-    if (
-      !confirm(
-        `Are you sure you want to completely REVOKE admin panel access for ${adminItem.user.email}? They will immediately lose all administrative rights.`
-      )
-    ) {
-      return;
-    }
-
+    setConfirmingRevokeId(null);
     try {
       const res = await fetch(`/api/admin/access?userId=${adminItem.userId}`, {
         method: 'DELETE',
@@ -585,14 +591,32 @@ export function AdminAccessManager({
                       <span>Edit Rights</span>
                     </button>
 
-                    <button
-                      onClick={() => handleRevokeAccess(admin)}
-                      className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition-all'
-                      title='Completely revoke admin access'
-                    >
-                      <Trash2 className='h-3.5 w-3.5' />
-                      <span>Revoke</span>
-                    </button>
+                    {confirmingRevokeId === admin.userId ? (
+                      <div className='inline-flex items-center gap-1.5 bg-rose-50 dark:bg-rose-950/60 p-1 rounded-xl border border-rose-300 dark:border-rose-800'>
+                        <span className='text-[10px] font-bold text-rose-700 dark:text-rose-300 px-1'>Revoke?</span>
+                        <button
+                          onClick={() => handleRevokeAccess(admin)}
+                          className='px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-700'
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          onClick={() => setConfirmingRevokeId(null)}
+                          className='px-1.5 py-0.5 rounded-lg text-gray-500 hover:text-gray-700 dark:text-gray-400 text-[10px]'
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmingRevokeId(admin.userId)}
+                        className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition-all'
+                        title='Completely revoke admin access'
+                      >
+                        <Trash2 className='h-3.5 w-3.5' />
+                        <span>Revoke</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

@@ -38,8 +38,6 @@ const updateExpenseSchema = expenseSchema.partial().extend({ kind: z.literal('ex
 const updateSchema = z.discriminatedUnion('kind', [updateIncomeSchema, updateExpenseSchema]);
 const deleteSchema = z.object({ kind: z.enum(['income', 'expense']), id: z.string().min(1) });
 
-import { isDemoUser, getDemoData } from '@/lib/demo-data';
-
 export async function GET() {
   const auth = await requireUserId();
   if ('error' in auth) return auth.error;

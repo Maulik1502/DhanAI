@@ -55,6 +55,15 @@
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     @apply bg-background text-foreground antialiased selection:bg-blue-500/20 selection:text-blue-600;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
   .font-mono {
     font-family: 'JetBrains Mono', monospace;
@@ -123,6 +132,119 @@
   }
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     background: rgba(156, 163, 175, 0.6);
+  }
+}
+
+/* Comprehensive Global Print Styling */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm 14mm 14mm;
+  }
+
+  /* Hide app chrome, headers, navigation, sidebars and interactive action buttons */
+  header,
+  aside,
+  nav,
+  .print\:hidden,
+  [role="navigation"],
+  .bottom-nav,
+  button,
+  select {
+    display: none !important;
+  }
+
+  /* Reset document flow and ensure crisp dark text on white paper across all themes */
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11pt !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Neutralize dark mode so white text is never printed on white paper */
+  .dark {
+    color-scheme: light !important;
+  }
+
+  .dark * {
+    color: #111827 !important;
+    background-color: transparent !important;
+    border-color: #cbd5e1 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Unclip modal overlays when printing from on-screen preview */
+  .fixed.inset-0 {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  .max-h-\[92vh\] {
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  #ca-report-document {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    overflow: visible !important;
+  }
+
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto !important;
+  }
+
+  tr {
+    page-break-inside: avoid !important;
+  }
+
+  th, td {
+    border: 1px solid #cbd5e1 !important;
+    padding: 6px 8px !important;
+    color: #111827 !important;
+  }
+
+  th {
+    background-color: #f1f5f9 !important;
+    font-weight: 700 !important;
+  }
+
+  .disclaimer-card {
+    page-break-inside: avoid !important;
+    border: 1.5px solid #f59e0b !important;
+    background-color: #fffbeb !important;
+    color: #92400e !important;
+    padding: 10px 14px !important;
+    border-radius: 6px !important;
   }
 }
 

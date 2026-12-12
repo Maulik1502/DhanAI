@@ -69,6 +69,12 @@ export function IncomeView({ initialIncomes }: { initialIncomes: any[] }) {
   useEffect(() => {
     fetchSiData();
     fetchBankAccounts();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab') === 'si') {
+        setActiveTab('SI');
+      }
+    }
   }, []);
 
   const refreshData = async () => {

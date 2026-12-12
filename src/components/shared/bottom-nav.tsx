@@ -44,14 +44,15 @@ export function BottomNav() {
   };
 
   return (
-    <div
-      className={`fixed bottom-0 left-0 z-40 w-full border-t lg:hidden px-2 py-1.5 shadow-lg backdrop-blur-lg transition-colors ${
+    <nav
+      aria-label='Mobile Navigation'
+      className={`fixed bottom-0 left-0 z-40 w-full border-t lg:hidden px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_20px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.4)] backdrop-blur-xl transition-colors ${
         isAdminPath
           ? 'border-purple-900/60 bg-slate-900/95 text-white'
-          : 'border-gray-200/80 bg-white/90 text-gray-900 dark:border-gray-800/80 dark:bg-gray-900/90'
+          : 'border-slate-200/90 bg-white/95 text-slate-900 dark:border-slate-800/90 dark:bg-[#0B0F19]/95'
       }`}
     >
-      <div className='flex items-center justify-around'>
+      <div className='mx-auto max-w-md flex items-center justify-around'>
         {isAdminPath ? (
           /* Admin Mobile Navigation Items */
           <>
@@ -64,26 +65,31 @@ export function BottomNav() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center gap-1 py-1 px-2.5 rounded-xl transition-all ${
+                  className={`flex flex-col items-center justify-center gap-0.5 min-h-[50px] min-w-[56px] px-2 rounded-xl transition-[transform,color] duration-150 active:scale-95 ${
                     isActive
-                      ? 'text-purple-400 font-bold'
-                      : 'text-gray-400 hover:text-white font-medium'
+                      ? 'text-purple-400 font-semibold'
+                      : 'text-slate-400 hover:text-white font-medium'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${isActive ? 'scale-110 text-purple-400' : ''}`} />
-                  <span className='text-[10px] tracking-tight'>{item.label}</span>
+                  <div className={`px-3 py-1 rounded-full transition-colors ${isActive ? 'bg-purple-500/20' : ''}`}>
+                    <Icon className='h-[18px] w-[18px]' strokeWidth={isActive ? 2 : 1.75} />
+                  </div>
+                  <span className='text-[10px] leading-none'>{item.label}</span>
                 </Link>
               );
             })}
 
             {/* Mobile Exit Admin Button */}
             <button
+              type='button'
               onClick={handleExitAdmin}
-              className='flex flex-col items-center gap-1 py-1 px-2.5 rounded-xl text-rose-400 hover:text-rose-300 font-bold transition-all'
+              className='flex flex-col items-center justify-center gap-0.5 min-h-[50px] min-w-[56px] px-2 rounded-xl text-rose-400 hover:text-rose-300 font-semibold transition-[transform,color] duration-150 active:scale-95'
               title='Exit & Lock Admin Session'
             >
-              <LogOut className='h-4 w-4 text-rose-400' />
-              <span className='text-[10px] tracking-tight'>Exit</span>
+              <div className='px-3 py-1 rounded-full'>
+                <LogOut className='h-[18px] w-[18px] text-rose-400' strokeWidth={1.75} />
+              </div>
+              <span className='text-[10px] leading-none'>Exit</span>
             </button>
           </>
         ) : (
@@ -98,28 +104,37 @@ export function BottomNav() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition-all ${
+                  className={`flex flex-col items-center justify-center gap-0.5 min-h-[50px] min-w-[56px] px-2 rounded-xl transition-[transform,color] duration-150 active:scale-95 ${
                     isActive
-                      ? 'text-blue-600 dark:text-blue-400 font-bold'
-                      : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white font-medium'
+                      ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                      : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white font-medium'
                   }`}
                 >
-                  <Icon className={`h-5 w-5 ${isActive ? 'scale-110' : ''}`} />
-                  <span className='text-[10px] tracking-tight'>{item.label}</span>
+                  <div
+                    className={`px-3 py-1 rounded-full transition-colors ${
+                      isActive ? 'bg-blue-50 dark:bg-blue-950/70' : ''
+                    }`}
+                  >
+                    <Icon className='h-[18px] w-[18px]' strokeWidth={isActive ? 2 : 1.75} />
+                  </div>
+                  <span className='text-[10px] leading-none'>{item.label}</span>
                 </Link>
               );
             })}
 
             <button
+              type='button'
               onClick={() => setSidebarOpen(true)}
-              className='flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white font-medium'
+              className='flex flex-col items-center justify-center gap-0.5 min-h-[50px] min-w-[56px] px-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white font-medium transition-[transform,color] duration-150 active:scale-95'
             >
-              <Menu className='h-5 w-5' />
-              <span className='text-[10px] tracking-tight'>More</span>
+              <div className='px-3 py-1 rounded-full'>
+                <Menu className='h-[18px] w-[18px]' strokeWidth={1.75} />
+              </div>
+              <span className='text-[10px] leading-none'>More</span>
             </button>
           </>
         )}
       </div>
-    </div>
+    </nav>
   );
 }

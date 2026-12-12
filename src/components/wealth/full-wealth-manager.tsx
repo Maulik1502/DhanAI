@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { formatINR } from '@/lib/calculators';
+import { getAssetClassColor } from '@/lib/theme/portfolio-colors';
 
 type WealthAccount = {
   id: string;
@@ -21,8 +22,8 @@ type WealthAccount = {
   accountNo?: string;
 };
 
-export function FullWealthManager() {
-  const [accounts, setAccounts] = useState<WealthAccount[]>([]);
+export function FullWealthManager({ initialAccounts }: { initialAccounts?: WealthAccount[] }) {
+  const [accounts, setAccounts] = useState<WealthAccount[]>(initialAccounts || []);
   const [showAddForm, setShowAddForm] = useState(false);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<'CASH' | 'SAVINGS' | 'FD' | 'INVESTMENT' | 'CREDIT_CARD'>('SAVINGS');
@@ -35,9 +36,11 @@ export function FullWealthManager() {
       const saved = localStorage.getItem('dhanai_wealth_custom_accounts');
       if (saved) {
         setAccounts(JSON.parse(saved));
+      } else if (initialAccounts && initialAccounts.length > 0) {
+        setAccounts(initialAccounts);
       }
     } catch {}
-  }, []);
+  }, [initialAccounts]);
 
   const saveAccounts = (newAccounts: WealthAccount[]) => {
     setAccounts(newAccounts);
@@ -210,14 +213,14 @@ export function FullWealthManager() {
                 <div
                   className={`p-2.5 rounded-xl text-xs ${
                     acc.category === 'CASH'
-                      ? 'bg-emerald-500/10 text-emerald-600'
+                      ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400'
                       : acc.category === 'SAVINGS'
-                      ? 'bg-blue-500/10 text-blue-600'
+                      ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
                       : acc.category === 'FD'
-                      ? 'bg-amber-500/10 text-amber-600'
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                       : acc.category === 'CREDIT_CARD'
-                      ? 'bg-rose-500/10 text-rose-600'
-                      : 'bg-purple-500/10 text-purple-600'
+                      ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                      : 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
                   }`}
                 >
                   {acc.category === 'CASH' ? (
@@ -236,7 +239,13 @@ export function FullWealthManager() {
                 <div>
                   <div className='flex items-center gap-2'>
                     <h3 className='font-bold text-gray-900 dark:text-white text-sm'>{acc.name}</h3>
-                    <span className='rounded-md bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:text-gray-300 uppercase'>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        acc.category === 'CREDIT_CARD'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800'
+                          : getAssetClassColor(acc.category).badgeClass
+                      }`}
+                    >
                       {acc.category.replace('_', ' ')}
                     </span>
                   </div>

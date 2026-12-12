@@ -83,17 +83,11 @@ export async function verifyAdminAuth() {
   const { db } = await import('@/lib/db');
   const { fail, requireUserId } = await import('@/lib/api/responses');
   const { isAdminEmail } = await import('@/lib/config/admin');
-  const { isDemoUser } = await import('@/lib/demo-data');
 
   const auth = await requireUserId();
   if ('error' in auth) return { error: auth.error };
 
-  // 1. Block demo / preview accounts
-  if (isDemoUser(auth.userId)) {
-    return { error: fail('Access Denied: Demo users cannot access the Admin Panel.', 403) };
-  }
-
-  // 2. Fetch user from database to verify email & access
+  // 1. Fetch user from database to verify email & access
   const dbUser = await db.user.findUnique({
     where: { id: auth.userId },
     select: { id: true, email: true, name: true, isAdminPanelUser: true },

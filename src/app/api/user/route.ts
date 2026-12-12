@@ -1,15 +1,9 @@
 import { db } from '@/lib/db';
 import { fail, ok, readJson, requireUserId, requireWritableUserId } from '@/lib/api/responses';
 
-import { isDemoUser, getDemoData } from '@/lib/demo-data';
-
 export async function GET() {
   const auth = await requireUserId();
   if ('error' in auth) return auth.error;
-
-  if (isDemoUser(auth.userId)) {
-    return ok(getDemoData().user);
-  }
 
   const user = await db.user.findUnique({ where: { id: auth.userId } });
   return ok(user);
