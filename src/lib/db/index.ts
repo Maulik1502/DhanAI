@@ -2,11 +2,8 @@ import { PrismaClient } from '@prisma/client';
 
 declare global { var __prisma: PrismaClient | undefined; }
 
-const DEFAULT_DATABASE_URL =
-  'postgresql://neondb_owner:npg_CgxQF1YN8vSL@ep-delicate-bonus-aod6gdh3.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
-
 function buildDatabaseUrl(): string {
-  const baseUrl = process.env.DATABASE_URL || DEFAULT_DATABASE_URL;
+  const baseUrl = process.env.DATABASE_URL;
   if (!baseUrl) throw new Error('DATABASE_URL is not set');
   const provider = process.env.DATABASE_PROVIDER || 'postgresql';
   const poolMax = process.env.DATABASE_POOL_MAX || '10';
